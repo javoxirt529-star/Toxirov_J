@@ -9,6 +9,7 @@ import { getBattlePassXpForLevel } from '../levels';
 import { BattlePassTrack, type Reward } from '../components/BattlePassTrack';
 import { CurrencyIcon } from '../components/CurrencyIcon';
 import { useToast } from '../components/Toast';
+import { useT } from '../i18n';
 
 interface BPState {
   level: number;
@@ -74,6 +75,7 @@ function generateDemoRewards(): Reward[] {
 const DEMO_REWARDS = generateDemoRewards();
 
 export function BattlePass({ profile, wallet, refresh }: Props) {
+  const { t } = useT();
   const toast = useToast();
   const [bp, setBp] = useState<BPState | null>(null);
   const [rewards, setRewards] = useState<Reward[]>([]);
@@ -230,10 +232,10 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-            Battle Pass
+            {t('battlepass.title')}
           </h1>
           <p className="text-sm text-[#9398A6] mt-2">
-            500 darajali mavsumiy mukofotlar va 500-darajada eksklyuziv Mythic skin.
+            {t('battlepass.subtitle')}
           </p>
         </div>
 
@@ -290,7 +292,7 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
           {isPremium ? (
             <div className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#EAB308]/15 border border-[#EAB308]/40 text-[#FDE047] text-sm font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
               <Crown className="w-4 h-4" />
-              Premium Faol
+              {t('battlepass.premiumActive')}
             </div>
           ) : (
             <button
@@ -300,7 +302,7 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
               className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 text-[#09090B] text-sm font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap shrink-0"
             >
               <Crown className="w-4 h-4" />
-              {buyingPremium ? 'Faollashmoqda...' : 'Premium olish'}
+              {buyingPremium ? t('common.loading') : t('battlepass.getPremium').split('·')[0].trim()}
               <span className="inline-flex items-center gap-1 pl-2 border-l border-[#09090B]/20 font-mono text-xs tabular-nums">
                 <CurrencyIcon size={14} />
                 {PREMIUM_COST}
@@ -320,7 +322,7 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
               track === 'free' ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
             }`}
           >
-            Bepul yo‘l
+            {t('battlepass.freeTrack')}
           </button>
           <button
             type="button"
@@ -330,7 +332,7 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
             }`}
           >
             {!isPremium && <Lock className="w-3.5 h-3.5" />}
-            Premium yo‘l
+            {t('battlepass.premiumTrack')}
           </button>
         </div>
 

@@ -3,6 +3,7 @@ import { Crown, Trophy } from 'lucide-react';
 import type { Profile } from '../App';
 import { supabase, configured } from '../lib/supabase';
 import { getLevelInfo, getRank } from '../levels';
+import { useT } from '../i18n';
 
 interface Row {
   user_id: string;
@@ -47,6 +48,7 @@ function demoRows(profile: Profile, period: Period): Row[] {
 }
 
 export function Ranking({ profile }: Props) {
+  const { t } = useT();
   const [period, setPeriod] = useState<Period>('all');
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,18 +98,18 @@ export function Ranking({ profile }: Props) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-            Reyting
+            {t('ranking.title')}
           </h1>
           <p className="text-sm text-[#9398A6] mt-2">
-            Eng kuchli Pushup Legends jangchilari jadvali.
+            {t('ranking.subtitle')}
           </p>
         </div>
 
         <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] w-fit">
           {([
-            { id: 'all', label: 'Barcha vaqt' },
-            { id: 'week', label: 'Hafta' },
-            { id: 'day', label: 'Bugun' }
+            { id: 'all', label: t('ranking.all') },
+            { id: 'week', label: t('ranking.weekly') },
+            { id: 'day', label: t('ranking.daily') }
           ] as const).map((item) => (
             <button
               key={item.id}

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TRANSLATIONS, type Lang } from './translations';
 import { getSetting, setSetting } from '../lib/settings';
 
@@ -16,6 +16,12 @@ export function useT(): I18nCtx {
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => getSetting<Lang>('lang', 'uz'));
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);

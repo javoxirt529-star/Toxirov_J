@@ -6,6 +6,7 @@ import { normalizeDailyLoginStatus } from '../lib/gameSync';
 import { getDailyRewardForDay } from '../levels';
 import { CurrencyIcon } from '../components/CurrencyIcon';
 import { useToast } from '../components/Toast';
+import { useT } from '../i18n';
 
 interface Props {
   refresh: () => Promise<void>;
@@ -14,6 +15,7 @@ interface Props {
 const MILESTONES = [7, 14, 30, 60, 100, 180, 365];
 
 export function DailyRewards({ refresh }: Props) {
+  const { t } = useT();
   const toast = useToast();
   const [streakDay, setStreakDay] = useState(0);
   const [canClaim, setCanClaim] = useState(true);
@@ -117,10 +119,10 @@ export function DailyRewards({ refresh }: Props) {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-          Kunlik Mukofotlar
+          {t('dailyRewards.title')}
         </h1>
         <p className="text-sm text-[#9398A6] mt-2">
-          365 kunlik intizom kalendari. Har bir yirik marrada katta YADRO bonusi.
+          {t('dailyRewards.subtitle')}
         </p>
       </div>
 
@@ -131,9 +133,9 @@ export function DailyRewards({ refresh }: Props) {
             <Flame className="w-8 h-8 text-[#FF5C1A]" />
           </div>
           <div>
-            <div className="font-mono text-xs uppercase tracking-wider text-[#9398A6]">Joriy seriya</div>
+            <div className="font-mono text-xs uppercase tracking-wider text-[#9398A6]">{t('dailyRewards.streak')}</div>
             <div className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none tabular-nums">
-              {streakDay} <span className="text-2xl text-[#6E7382]">kun</span>
+              {streakDay} <span className="text-2xl text-[#6E7382]">{t('dailyRewards.days')}</span>
             </div>
           </div>
         </div>
@@ -174,7 +176,7 @@ export function DailyRewards({ refresh }: Props) {
           ) : (
             <div className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#22C55E]/15 border border-[#22C55E]/35 text-[#4ADE80] text-sm font-bold uppercase tracking-wider whitespace-nowrap">
               <Check className="w-4 h-4" />
-              Bugun olindi
+              {t('dailyRewards.claimed')}
             </div>
           )}
         </div>
@@ -182,7 +184,7 @@ export function DailyRewards({ refresh }: Props) {
 
       {/* Milestones strip */}
       <section className="space-y-3">
-        <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">Yirik marralar</h2>
+        <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">{t('dailyRewards.milestones')}</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
           {MILESTONES.map((day) => {
             const info = getDailyRewardForDay(day);

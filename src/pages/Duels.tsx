@@ -8,6 +8,7 @@ import { CurrencyIcon } from '../components/CurrencyIcon';
 import { useToast } from '../components/Toast';
 import { playBossWin, playRep } from '../lib/sound';
 import { normalizeDuelState, type NormalizedDuelState } from '../lib/gameSync';
+import { useT } from '../i18n';
 
 type DuelState = NormalizedDuelState;
 
@@ -21,6 +22,7 @@ const TARGET_OPTIONS = [10, 20, 30, 50];
 const STAKE_OPTIONS = [0, 25, 50, 100];
 
 export function Duels({ profile, refresh, onCurrencyGain }: Props) {
+  const { t } = useT();
   const toast = useToast();
   const [duel, setDuel] = useState<DuelState | null>(null);
   const [codeInput, setCodeInput] = useState('');
@@ -351,10 +353,10 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
       <div className="space-y-6">
         <div>
           <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-            1v1 Duellar
+            {t('duels.title')}
           </h1>
           <p className="text-sm text-[#9398A6] mt-2">
-            Do‘stingiz bilan jonli push-up poygasida kuchingizni sinang.
+            {t('duels.subtitle')}
           </p>
         </div>
 

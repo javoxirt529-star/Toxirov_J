@@ -35,6 +35,7 @@ import {
   normalizeDailyLoginStatus,
   normalizeDuelState
 } from './gameSync.ts';
+import { TRANSLATIONS } from '../i18n/translations.ts';
 
 describe('Pushup Legends level math', () => {
   it('computes progressive XP thresholds monotonically', () => {
@@ -260,5 +261,22 @@ describe('Pushup Legends phase26 backend sync adapters', () => {
     });
     assert.equal(s2.canClaim, false);
     assert.deepEqual(s2.claimedMilestones, [7, 14]);
+  });
+});
+
+describe('Pushup Legends i18n completeness', () => {
+  it('maintains 100% key parity and non-empty strings across uz, ru, and en', () => {
+    const uzKeys = Object.keys(TRANSLATIONS.uz).sort();
+    const ruKeys = Object.keys(TRANSLATIONS.ru).sort();
+    const enKeys = Object.keys(TRANSLATIONS.en).sort();
+
+    assert.deepEqual(ruKeys, uzKeys);
+    assert.deepEqual(enKeys, uzKeys);
+
+    for (const key of uzKeys) {
+      assert.ok(TRANSLATIONS.uz[key].trim().length > 0, `Empty uz key: ${key}`);
+      assert.ok(TRANSLATIONS.ru[key].trim().length > 0, `Empty ru key: ${key}`);
+      assert.ok(TRANSLATIONS.en[key].trim().length > 0, `Empty en key: ${key}`);
+    }
   });
 });

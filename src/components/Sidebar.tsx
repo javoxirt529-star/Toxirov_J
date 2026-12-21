@@ -16,6 +16,7 @@ import type { Wallet } from '../lib/wallet';
 import { CurrencyIcon } from './CurrencyIcon';
 import { BrandCrest } from './BrandCrest';
 import { useT } from '../i18n';
+import type { Lang } from '../i18n/translations';
 
 interface Props {
   page: Page;
@@ -41,7 +42,7 @@ const PROGRESS_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
 ];
 
 export function Sidebar({ page, onNavigate, isAdmin, wallet }: Props) {
-  const { t } = useT();
+  const { t, lang, setLang } = useT();
 
   const renderLink = (item: { id: Page; key: string; Icon: typeof Home }) => {
     const active = page === item.id;
@@ -103,11 +104,25 @@ export function Sidebar({ page, onNavigate, isAdmin, wallet }: Props) {
 
       <div className="flex-1" />
 
-      {isAdmin && (
-        <div className="pt-4 border-t border-white/[0.06]">
-          {renderLink({ id: 'admin', key: 'nav.admin', Icon: Shield })}
+      <div className="pt-4 border-t border-white/[0.06] space-y-2">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#14161D] border border-white/[0.06]" role="group" aria-label={t('profile.language')}>
+          {(['uz', 'ru', 'en'] as Lang[]).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setLang(code)}
+              className={`py-1 rounded text-[11px] font-mono font-bold uppercase transition-colors ${
+                lang === code
+                  ? 'bg-[#FF5C1A] text-[#09090B]'
+                  : 'text-[#9398A6] hover:text-[#F5F2EB]'
+              }`}
+            >
+              {code}
+            </button>
+          ))}
         </div>
-      )}
+        {isAdmin && renderLink({ id: 'admin', key: 'nav.admin', Icon: Shield })}
+      </div>
     </aside>
   );
 }
