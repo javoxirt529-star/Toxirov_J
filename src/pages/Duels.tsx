@@ -7,21 +7,9 @@ import { Camera } from '../Camera';
 import { CurrencyIcon } from '../components/CurrencyIcon';
 import { useToast } from '../components/Toast';
 import { playBossWin, playRep } from '../lib/sound';
+import { normalizeDuelState, type NormalizedDuelState } from '../lib/gameSync';
 
-interface DuelState {
-  id: string;
-  code: string;
-  status: 'waiting' | 'active' | 'finished';
-  target_reps: number;
-  stake: number;
-  host_id: string;
-  guest_id: string | null;
-  host_reps: number;
-  guest_reps: number;
-  host_name: string;
-  guest_name: string | null;
-  winner_id: string | null;
-}
+type DuelState = NormalizedDuelState;
 
 interface Props {
   profile: Profile;
@@ -52,15 +40,23 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
   // Realtime subscription when Supabase is configured
   useEffect(() => {
     if (!configured || !duel?.id) return;
+    const duelId = duel.id;
+    const syncDuel = async () => {
+      const { data } = await supabase.rpc('get_duel_state', { p_duel_id: duelId });
+      const norm = normalizeDuelState(data);
+      if (norm) setDuel(norm);
+    };
     const channel = supabase
-      .channel(`duel-${duel.id}`)
+      .channel(`duel-${duelId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'duels', filter: `id=eq.${duel.id}` },
-        async () => {
-          const { data } = await supabase.rpc('get_duel_state', { p_duel_id: duel.id });
-          if (data) setDuel(data as DuelState);
-        }
+        { event: '*', schema: 'public', table: 'duels', filter: `id=eq.${duelId}` },
+        syncDuel
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'duel_players', filter: `duel_id=eq.${duelId}` },
+        syncDuel
       )
       .subscribe();
     return () => {
@@ -176,7 +172,11 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
         p_stake: stake
       });
       if (error || !data) throw new Error(error?.message || 'Duel yaratilmadi');
-      setDuel(data as DuelState);
+      const norm = normalizeDuelState(data);
+      if (!norm) throw new Error('Duel ma’lumoti noto‘g‘ri');
+      setDuel(norm);
+      if (stake > 0) await refresh();
+      toast(`Duel yaratildi · Kod: ${norm.code}`, 'success');
     } catch (e) {
       toast((e as Error).message || 'Duel yaratilmadi', 'error');
     } finally {
@@ -210,7 +210,11 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
       }
       const { data, error } = await supabase.rpc('join_duel', { p_code: clean });
       if (error || !data) throw new Error(error?.message || 'Kod topilmadi');
-      setDuel(data as DuelState);
+      const norm = normalizeDuelState(data);
+      if (!norm) throw new Error('Duel ma’lumoti noto‘g‘ri');
+      setDuel(norm);
+      if (norm.stake > 0) await refresh();
+      toast('Duelga qo‘shildingiz', 'success');
     } catch (e) {
       toast((e as Error).message || 'Duelga qo‘shilib bo‘lmadi', 'error');
     } finally {
@@ -226,14 +230,47 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
       });
       return;
     }
-    const { error } = await supabase.rpc('start_duel', { p_duel_id: duel.id });
+    const { data, error } = await supabase.rpc('start_duel', { p_duel_id: duel.id });
     if (error) {
       toast(error.message, 'error');
       return;
     }
+    const norm = normalizeDuelState(data);
     runCountdown(() => {
-      setDuel((prev) => (prev ? { ...prev, status: 'active' } : prev));
+      setDuel((prev) => norm ?? (prev ? { ...prev, status: 'active' } : prev));
     });
+  }
+
+  async function handleLeaveOrCancel() {
+    if (!duel) return;
+    if (duel.status === 'waiting' && duel.host_id === profile.id) {
+      if (!configured) {
+        if (duel.stake > 0) {
+          mutateDemo((s) => {
+            pushDemoLedger(s, duel.stake, 'duel_refund', `cancel_${duel.code}`);
+          });
+          await refresh();
+        }
+        setDuel(null);
+        toast('Duel bekor qilindi', 'success');
+        return;
+      }
+      setBusy(true);
+      try {
+        const { error } = await supabase.rpc('cancel_duel', { p_duel_id: duel.id });
+        if (error) {
+          toast(error.message, 'error');
+          return;
+        }
+        await refresh();
+        toast(duel.stake > 0 ? 'Duel bekor qilindi va garov qaytarildi' : 'Duel bekor qilindi', 'success');
+        setDuel(null);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    setDuel(null);
   }
 
   async function handlePushup() {
@@ -265,31 +302,38 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
       );
       return;
     }
-    if (data && typeof data === 'object' && 'id' in data) {
-      setDuel(data as DuelState);
-    } else if (data && typeof data === 'object' && 'reps' in data) {
-      const res = data as { reps: number; won?: boolean; currency?: number };
+    const payload = data as {
+      reps?: number;
+      won?: boolean;
+      currency?: number;
+      expired?: boolean;
+      duel?: unknown;
+    } | null;
+    const nextFromPayload = normalizeDuelState(payload?.duel ?? payload);
+    if (nextFromPayload) {
+      setDuel(nextFromPayload);
+    } else if (payload && typeof payload.reps === 'number') {
       setDuel((prev) => {
         if (!prev) return prev;
         const isHost = prev.host_id === profile.id;
         return {
           ...prev,
-          host_reps: isHost ? res.reps : prev.host_reps,
-          guest_reps: isHost ? prev.guest_reps : res.reps,
-          status: res.won ? 'finished' : prev.status,
-          winner_id: res.won ? profile.id : prev.winner_id
+          host_reps: isHost ? payload.reps! : prev.host_reps,
+          guest_reps: isHost ? prev.guest_reps : payload.reps!,
+          status: payload.won || payload.expired ? 'finished' : prev.status,
+          winner_id: payload.won ? profile.id : prev.winner_id
         };
       });
-      if (res.won) {
-        playBossWin();
-        if (res.currency && res.currency > 0) {
-          onCurrencyGain(res.currency);
-          toast(`Duelda g‘alaba! +${res.currency} YADRO`, 'levelup');
-        } else {
-          toast('Duelda g‘alaba qozondingiz!', 'success');
-        }
-        refresh();
+    }
+    if (payload?.won) {
+      playBossWin();
+      if (payload.currency && payload.currency > 0) {
+        onCurrencyGain(payload.currency);
+        toast(`Duelda g‘alaba! +${payload.currency} YADRO`, 'levelup');
+      } else {
+        toast('Duelda g‘alaba qozondingiz!', 'success');
       }
+      refresh();
     }
   }
 
@@ -453,10 +497,11 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
           </button>
           <button
             type="button"
-            onClick={() => setDuel(null)}
-            className="px-3.5 py-2 rounded-lg border border-white/[0.08] text-xs font-semibold text-[#9398A6] hover:text-[#F5F2EB]"
+            disabled={busy}
+            onClick={handleLeaveOrCancel}
+            className="px-3.5 py-2 rounded-lg border border-white/[0.08] text-xs font-semibold text-[#9398A6] hover:text-[#F5F2EB] disabled:opacity-50"
           >
-            Chiqish
+            {duel.status === 'waiting' && duel.host_id === profile.id ? 'Bekor qilish' : 'Chiqish'}
           </button>
         </div>
       </div>
@@ -509,7 +554,7 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
               ? 'Boshlash tugmasini bosing va 3 soniyali sanashdan keyin poyga boshlanadi.'
               : `Do‘stingizga ${duel.code} kodini yuboring.`}
           </p>
-          {duel.guest_id && (
+          {duel.guest_id && duel.host_id === profile.id && (
             <button
               type="button"
               onClick={handleStart}
@@ -518,6 +563,11 @@ export function Duels({ profile, refresh, onCurrencyGain }: Props) {
               <Play className="w-4 h-4" fill="currentColor" />
               Poygani boshlash
             </button>
+          )}
+          {duel.guest_id && duel.host_id !== profile.id && (
+            <div className="text-xs font-mono text-[#EAB308]">
+              Xona egasi poygani boshlashini kuting...
+            </div>
           )}
         </div>
       ) : duel.status === 'active' ? (

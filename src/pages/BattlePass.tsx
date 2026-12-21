@@ -4,6 +4,7 @@ import type { Profile } from '../App';
 import type { Wallet } from '../lib/wallet';
 import { supabase, configured } from '../lib/supabase';
 import { loadDemoState, mutateDemo, pushDemoLedger } from '../lib/demoStore';
+import { normalizeBattlePassRewards } from '../lib/gameSync';
 import { getBattlePassXpForLevel } from '../levels';
 import { BattlePassTrack, type Reward } from '../components/BattlePassTrack';
 import { CurrencyIcon } from '../components/CurrencyIcon';
@@ -99,22 +100,34 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
         return;
       }
 
-      const [{ data: stateData }, { data: rewardRows }, { data: claimRows }] = await Promise.all([
+      const [
+        { data: stateData, error: stateError },
+        { data: rewardRows, error: rewardsError },
+        { data: claimRows }
+      ] = await Promise.all([
         supabase.rpc('get_battle_pass_state'),
-        supabase.from('battle_pass_rewards').select('*').order('level', { ascending: true }).limit(TOTAL_LEVELS),
+        supabase.from('battle_pass_rewards').select('*').order('level', { ascending: true }).limit(1000),
         supabase.from('battle_pass_claims').select('level').eq('user_id', profile.id)
       ]);
 
+      if (stateError) {
+        toast('Battle Pass holati yuklanmadi', 'error');
+      }
+      if (rewardsError) {
+        toast('Battle Pass mukofotlari yuklanmadi', 'error');
+      }
+
       const st = (stateData as Partial<BPState> | null) ?? {};
       const claimedFromTable = (claimRows as { level: number }[] | null)?.map((r) => r.level) ?? [];
+      const mergedClaims = Array.from(new Set([...(st.claimed_levels ?? []), ...claimedFromTable]));
       setBp({
         level: st.level ?? 1,
         xp: st.xp ?? 0,
         premium_until: st.premium_until ?? null,
         claimed_milestones: st.claimed_milestones ?? [],
-        claimed_levels: claimedFromTable
+        claimed_levels: mergedClaims
       });
-      setRewards((rewardRows as Reward[] | null) ?? []);
+      setRewards(normalizeBattlePassRewards((rewardRows as unknown[] | null) ?? []));
     } catch {
       toast('Battle Pass yuklanmadi', 'error');
     } finally {

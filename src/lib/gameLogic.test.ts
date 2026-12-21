@@ -30,6 +30,11 @@ import {
   getPackagePriceMinor,
   totalPackageYadro
 } from './payments.ts';
+import {
+  normalizeBattlePassRewards,
+  normalizeDailyLoginStatus,
+  normalizeDuelState
+} from './gameSync.ts';
 
 describe('Pushup Legends level math', () => {
   it('computes progressive XP thresholds monotonically', () => {
@@ -179,5 +184,81 @@ describe('Pushup Legends payment ledger helpers', () => {
     assert.equal(canTransitionOrderStatus('paid', 'paid'), false);
     assert.equal(canTransitionOrderStatus('refunded', 'paid'), false);
     assert.equal(canTransitionOrderStatus('failed', 'paid'), false);
+  });
+});
+
+describe('Pushup Legends phase26 backend sync adapters', () => {
+  it('normalizes both flat phase26 and nested phase10 duel responses and maps live -> active', () => {
+    const flat = normalizeDuelState({
+      id: 'd1',
+      code: 'ABC123',
+      status: 'live',
+      target_reps: 30,
+      stake: 50,
+      host_id: 'u1',
+      guest_id: 'u2',
+      host_reps: 12,
+      guest_reps: 10,
+      host_name: 'Ali',
+      guest_name: 'Vali',
+      winner_id: null
+    });
+    assert.equal(flat?.status, 'active');
+    assert.equal(flat?.stake, 50);
+    assert.equal(flat?.host_reps, 12);
+
+    const nested = normalizeDuelState({
+      duel: { id: 'd2', code: 'XYZ789', status: 'countdown', target_reps: 20, created_by: 'h1', winner_id: null },
+      remaining: 55,
+      players: [
+        { user_id: 'h1', username: 'host_u', reps: 5 },
+        { user_id: 'g1', username: 'guest_u', reps: 4 }
+      ]
+    });
+    assert.equal(nested?.status, 'active');
+    assert.equal(nested?.host_id, 'h1');
+    assert.equal(nested?.guest_id, 'g1');
+    assert.equal(nested?.guest_name, 'guest_u');
+  });
+
+  it('normalizes phase20 battle_pass_rewards rows including dual milestone levels', () => {
+    const rows = normalizeBattlePassRewards([
+      { level: 1, rarity: 'Oddiy', type: 'currency', amount: 10, item_id: null, is_milestone: false },
+      { level: 10, rarity: 'Oddiy', type: 'currency', amount: 10, item_id: null, is_milestone: false },
+      { level: 10, rarity: 'Noyob', type: 'currency', amount: 50, item_id: null, is_milestone: true },
+      { level: 500, rarity: 'mythic', type: 'item', amount: 0, item_id: 12, is_milestone: true }
+    ]);
+    assert.equal(rows.length, 3);
+    assert.equal(rows[0].free_currency, 10);
+    assert.equal(rows[0].reward_tier, 'common');
+    assert.equal(rows[1].is_milestone, true);
+    assert.equal(rows[1].free_currency, 10);
+    assert.equal(rows[1].premium_currency, 50);
+    assert.equal(rows[1].reward_tier, 'rare');
+    assert.equal(rows[2].premium_item_id, 12);
+    assert.equal(rows[2].reward_tier, 'mythic');
+  });
+
+  it('normalizes get_daily_login_status with both explicit and nested milestones', () => {
+    const s1 = normalizeDailyLoginStatus({
+      streak_day: 6,
+      claimed_today: false,
+      claimed_milestones: [7]
+    });
+    assert.equal(s1.streakDay, 6);
+    assert.equal(s1.canClaim, true);
+    assert.deepEqual(s1.claimedMilestones, [7]);
+
+    const s2 = normalizeDailyLoginStatus({
+      streak_day: 14,
+      claimed_today: true,
+      milestones: [
+        { day: 7, claimed: true },
+        { day: 14, claimed: true },
+        { day: 30, claimed: false }
+      ]
+    });
+    assert.equal(s2.canClaim, false);
+    assert.deepEqual(s2.claimedMilestones, [7, 14]);
   });
 });

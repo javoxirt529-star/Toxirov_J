@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Calendar, Check, Flame, Gift, Star } from 'lucide-react';
 import { supabase, configured } from '../lib/supabase';
 import { demoClaimDaily, loadDemoState } from '../lib/demoStore';
+import { normalizeDailyLoginStatus } from '../lib/gameSync';
 import { getDailyRewardForDay } from '../levels';
 import { CurrencyIcon } from '../components/CurrencyIcon';
 import { useToast } from '../components/Toast';
@@ -32,23 +33,15 @@ export function DailyRewards({ refresh }: Props) {
         setLoading(false);
         return;
       }
-      const { data: userData } = await supabase.auth.getUser();
-      const uid = userData.user?.id;
-      if (!uid) {
-        setLoading(false);
+      const { data: statusData, error: statusError } = await supabase.rpc('get_daily_login_status');
+      if (statusError) {
+        toast('Kunlik mukofot holati yuklanmadi', 'error');
         return;
       }
-      const { data: st } = await supabase
-        .from('daily_reward_state')
-        .select('streak_day, last_claim_date, claimed_milestones')
-        .eq('user_id', uid)
-        .maybeSingle();
-
-      const today = new Date().toISOString().slice(0, 10);
-      const row = st as { streak_day?: number; last_claim_date?: string | null; claimed_milestones?: number[] } | null;
-      setStreakDay(row?.streak_day ?? 0);
-      setCanClaim(row?.last_claim_date !== today);
-      setClaimedMilestones(row?.claimed_milestones ?? []);
+      const norm = normalizeDailyLoginStatus(statusData);
+      setStreakDay(norm.streakDay);
+      setCanClaim(norm.canClaim);
+      setClaimedMilestones(norm.claimedMilestones);
     } catch {
       toast('Kunlik mukofotlar yuklanmadi', 'error');
     } finally {
@@ -75,15 +68,33 @@ export function DailyRewards({ refresh }: Props) {
         );
         await Promise.all([load(), refresh()]);
       } else {
-        const { data, error } = await supabase.rpc('claim_daily_bonus');
+        const { data, error } = await supabase.rpc('claim_daily_login_reward');
         if (error) {
-          toast(error.message, 'error');
+          toast(
+            error.message.includes('already_claimed')
+              ? 'Bugungi mukofot allaqachon olingan'
+              : error.message,
+            'error'
+          );
+          await load();
           return;
         }
-        const d = data as { reward?: number; reward_amount?: number; streak?: number; streak_day?: number };
-        const amt = d?.reward ?? d?.reward_amount ?? 0;
-        const day = d?.streak ?? d?.streak_day ?? streakDay + 1;
-        toast(`${day}-kun mukofoti: +${amt} YADRO`, 'success');
+        const d = data as {
+          reward?: number;
+          reward_amount?: number;
+          streak?: number;
+          streak_day?: number;
+          is_milestone?: boolean;
+          milestone_name?: string | null;
+        };
+        const amt = d?.reward_amount ?? d?.reward ?? 0;
+        const day = d?.streak_day ?? d?.streak ?? streakDay + 1;
+        toast(
+          d?.is_milestone && d?.milestone_name
+            ? `${d.milestone_name}! +${amt} YADRO`
+            : `${day}-kun mukofoti: +${amt} YADRO`,
+          d?.is_milestone ? 'levelup' : 'success'
+        );
         await Promise.all([load(), refresh()]);
       }
     } catch (e) {
