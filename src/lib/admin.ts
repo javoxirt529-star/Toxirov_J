@@ -1,0 +1,264 @@
+import { supabase, configured } from './supabase';
+import { getDemoSkins, type SkinConfig } from './shop';
+import { loadDemoState, mutateDemo, pushDemoLedger } from './demoStore';
+
+export interface AdminUser {
+  id: string;
+  username: string;
+  full_name: string;
+  xp: number;
+  pushups: number;
+  banned: boolean;
+  is_admin: boolean;
+  anomaly_flags: number;
+}
+
+export interface DashboardStats {
+  total_users: number;
+  active_today: number;
+  total_reps: number;
+  flagged: AdminUser[];
+}
+
+export interface AdminLogEntry {
+  id: number;
+  action: string;
+  details: string | null;
+  created_at: string;
+}
+
+export interface AdminSkinItem {
+  id: number;
+  name: string;
+  rarity: string;
+  price: number;
+  active: boolean;
+  available_until: string | null;
+  config: SkinConfig;
+  description: string;
+}
+
+export async function adminDashboard(): Promise<DashboardStats> {
+  if (!configured) {
+    const s = loadDemoState();
+    return {
+      total_users: 1284,
+      active_today: 186,
+      total_reps: 84920 + s.profile.pushups,
+      flagged: []
+    };
+  }
+  const { data, error } = await supabase.rpc('admin_dashboard');
+  if (error) throw new Error(error.message);
+  return data as DashboardStats;
+}
+
+export async function adminListUsers(q: string, page: number): Promise<{ users: AdminUser[]; total: number }> {
+  if (!configured) {
+    const s = loadDemoState();
+    const list: AdminUser[] = [
+      { id: s.profile.id, username: s.profile.username, full_name: s.profile.full_name, xp: s.profile.xp, pushups: s.profile.pushups, banned: s.profile.banned, is_admin: s.profile.is_admin, anomaly_flags: 0 },
+      { id: 'demo-2', username: 'bekzod_fit', full_name: 'Bekzod Alimov', xp: 4820, pushups: 690, banned: false, is_admin: false, anomaly_flags: 0 },
+      { id: 'demo-3', username: 'temur_apex', full_name: 'Temur Qodirov', xp: 3410, pushups: 480, banned: false, is_admin: false, anomaly_flags: 0 }
+    ].filter((u) => !q.trim() || u.username.includes(q.toLowerCase()) || u.full_name.toLowerCase().includes(q.toLowerCase()));
+    return { users: list, total: list.length + page * 0 };
+  }
+  const { data, error } = await supabase.rpc('admin_list_users', { p_q: q, p_page: page });
+  if (error) throw new Error(error.message);
+  return data as { users: AdminUser[]; total: number };
+}
+
+export async function adminUpdateUser(payload: {
+  id: string;
+  xp: number;
+  pushups: number;
+  full_name: string;
+  username: string;
+}): Promise<void> {
+  if (!configured) {
+    mutateDemo((s) => {
+      if (s.profile.id === payload.id) {
+        s.profile.xp = payload.xp;
+        s.profile.pushups = payload.pushups;
+        s.profile.full_name = payload.full_name;
+        s.profile.username = payload.username;
+      }
+    });
+    return;
+  }
+  const { error } = await supabase.rpc('admin_update_user', {
+    p_id: payload.id,
+    p_xp: payload.xp,
+    p_pushups: payload.pushups,
+    p_full_name: payload.full_name,
+    p_username: payload.username
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminBan(id: string, banned: boolean): Promise<void> {
+  if (!configured) {
+    mutateDemo((s) => {
+      if (s.profile.id === id) s.profile.banned = banned;
+    });
+    return;
+  }
+  const { error } = await supabase.rpc('admin_ban', { p_id: id, p_banned: banned });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminDeleteUser(id: string): Promise<void> {
+  if (!configured) return;
+  const { error } = await supabase.rpc('admin_delete_user', { p_id: id });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminResetProgress(id: string): Promise<void> {
+  if (!configured) {
+    mutateDemo((s) => {
+      if (s.profile.id === id) {
+        s.profile.xp = 0;
+        s.profile.pushups = 0;
+        s.profile.completed = [];
+      }
+    });
+    return;
+  }
+  const { error } = await supabase.rpc('admin_reset_progress', { p_id: id });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminAdjustCurrency(
+  userId: string,
+  mode: 'add' | 'subtract' | 'set',
+  amount: number,
+  note: string
+): Promise<number> {
+  if (!configured) {
+    let nextBal = 0;
+    mutateDemo((s) => {
+      if (mode === 'add') pushDemoLedger(s, amount, 'admin_adjust', note);
+      else if (mode === 'subtract') pushDemoLedger(s, -amount, 'admin_adjust', note);
+      else {
+        const delta = amount - s.balance;
+        pushDemoLedger(s, delta, 'admin_adjust', note);
+      }
+      nextBal = s.balance;
+    });
+    return nextBal;
+  }
+  const { data, error } = await supabase.rpc('admin_adjust_currency', {
+    p_user_id: userId,
+    p_mode: mode,
+    p_amount: amount,
+    p_note: note
+  });
+  if (error) throw new Error(error.message);
+  return Number(data ?? 0);
+}
+
+export async function adminGrantItem(userId: string, itemId: number): Promise<void> {
+  if (!configured) {
+    mutateDemo((s) => {
+      if (!s.ownedItems.includes(itemId)) s.ownedItems.push(itemId);
+    });
+    return;
+  }
+  const { error } = await supabase.rpc('admin_grant_item', { p_user_id: userId, p_item_id: itemId });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminRevokeItem(userId: string, itemId: number): Promise<void> {
+  if (!configured) {
+    mutateDemo((s) => {
+      s.ownedItems = s.ownedItems.filter((id) => id !== itemId);
+    });
+    return;
+  }
+  const { error } = await supabase.rpc('admin_revoke_item', { p_user_id: userId, p_item_id: itemId });
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchAdminLog(): Promise<AdminLogEntry[]> {
+  if (!configured) {
+    return [
+      { id: 1, action: 'upsert_item', details: 'OLOV QUSHI', created_at: new Date().toISOString() },
+      { id: 2, action: 'adjust_currency', details: '+200 YADRO', created_at: new Date(Date.now() - 3600000).toISOString() }
+    ];
+  }
+  const { data } = await supabase
+    .from('admin_log')
+    .select('id, action, details, created_at')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  return (data as AdminLogEntry[] | null) ?? [];
+}
+
+export async function adminFetchSkins(): Promise<AdminSkinItem[]> {
+  if (!configured) {
+    const { getAllDemoSkinsIncludingInactive } = await import('./shop');
+    return getAllDemoSkinsIncludingInactive().map((s) => ({
+      id: s.id,
+      name: s.name,
+      rarity: s.rarity,
+      price: s.price,
+      active: s.active ?? true,
+      available_until: s.available_until ?? null,
+      config: s.config,
+      description: s.description
+    }));
+  }
+  const { data } = await supabase.from('shop_items').select('*').order('id', { ascending: true });
+  return (data as AdminSkinItem[] | null) ?? [];
+}
+
+export async function adminUpsertItem(payload: {
+  id: number;
+  name: string;
+  rarity: string;
+  price: number;
+  config: unknown;
+  active: boolean;
+  description: string;
+}): Promise<number> {
+  if (!configured) {
+    let savedId = payload.id;
+    mutateDemo((s) => {
+      if (!savedId || savedId <= 0) {
+        const existingIds = [
+          ...getDemoSkins().map((x) => x.id),
+          ...s.customSkins.map((x) => x.id)
+        ];
+        savedId = Math.max(200, ...existingIds) + 1;
+      }
+      const nextItem = {
+        id: savedId,
+        kind: 'skeleton_skin' as const,
+        name: payload.name.trim().toUpperCase(),
+        description: payload.description.trim(),
+        rarity: payload.rarity,
+        price: Math.max(0, Math.floor(payload.price)),
+        config: payload.config as SkinConfig,
+        active: payload.active,
+        sort_order: 0
+      };
+      const idx = s.customSkins.findIndex((x) => x.id === savedId);
+      if (idx >= 0) s.customSkins[idx] = nextItem;
+      else s.customSkins.unshift(nextItem);
+      if (!s.ownedItems.includes(savedId)) s.ownedItems.push(savedId);
+    });
+    return savedId;
+  }
+  const { error } = await supabase.rpc('admin_upsert_item', {
+    p_id: payload.id,
+    p_name: payload.name,
+    p_kind: 'skeleton_skin',
+    p_description: payload.description,
+    p_rarity: payload.rarity,
+    p_price: payload.price,
+    p_config: payload.config,
+    p_active: payload.active
+  });
+  if (error) throw new Error(error.message);
+  return payload.id;
+}

@@ -1,0 +1,113 @@
+import {
+  Home,
+  Swords,
+  BarChart3,
+  Users,
+  ShoppingBag,
+  Award,
+  Gift,
+  Target,
+  Trophy,
+  User,
+  Shield
+} from 'lucide-react';
+import type { Page } from '../App';
+import type { Wallet } from '../lib/wallet';
+import { CurrencyIcon } from './CurrencyIcon';
+import { BrandCrest } from './BrandCrest';
+import { useT } from '../i18n';
+
+interface Props {
+  page: Page;
+  onNavigate: (p: Page) => void;
+  isAdmin: boolean;
+  wallet: Wallet | null;
+}
+
+const PRIMARY_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
+  { id: 'home', key: 'nav.home', Icon: Home },
+  { id: 'battles', key: 'nav.battles', Icon: Swords },
+  { id: 'duels', key: 'nav.duels', Icon: Users },
+  { id: 'ranking', key: 'nav.ranking', Icon: BarChart3 },
+  { id: 'shop', key: 'nav.shop', Icon: ShoppingBag }
+];
+
+const PROGRESS_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
+  { id: 'battlepass', key: 'nav.battlepass', Icon: Award },
+  { id: 'dailyrewards', key: 'nav.dailyrewards', Icon: Gift },
+  { id: 'missions', key: 'nav.missions', Icon: Target },
+  { id: 'achievements', key: 'nav.achievements', Icon: Trophy },
+  { id: 'profile', key: 'nav.profile', Icon: User }
+];
+
+export function Sidebar({ page, onNavigate, isAdmin, wallet }: Props) {
+  const { t } = useT();
+
+  const renderLink = (item: { id: Page; key: string; Icon: typeof Home }) => {
+    const active = page === item.id;
+    const Icon = item.Icon;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => onNavigate(item.id)}
+        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+          active
+            ? 'bg-[#FF5C1A]/12 text-[#F5F2EB]'
+            : 'text-[#9398A6] hover:text-[#F5F2EB] hover:bg-white/[0.04]'
+        }`}
+      >
+        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#FF5C1A]' : 'text-[#6E7382]'}`} />
+        <span className="truncate">{t(item.key)}</span>
+      </button>
+    );
+  };
+
+  return (
+    <aside className="hidden lg:flex flex-col w-[248px] shrink-0 bg-[#0D0E12] border-r border-white/[0.07] h-screen sticky top-0 px-4 py-5 select-none">
+      {/* Brand */}
+      <button
+        type="button"
+        onClick={() => onNavigate('home')}
+        className="flex items-center gap-3 px-2 mb-6 text-left"
+      >
+        <BrandCrest size={34} />
+        <span className="font-display text-2xl font-extrabold uppercase tracking-wide text-[#F5F2EB] leading-none whitespace-nowrap">
+          Pushup Legends
+        </span>
+      </button>
+
+      {/* Wallet readout */}
+      <div className="mb-6 px-3.5 py-3 rounded-lg bg-[#14161D] border border-white/[0.07] flex items-center gap-3">
+        <CurrencyIcon size={24} />
+        <div className="min-w-0">
+          <div className="font-mono text-lg font-bold text-[#F5F2EB] tabular-nums leading-tight">
+            {(wallet?.balance ?? 0).toLocaleString()}
+          </div>
+          <div className="text-[11px] font-mono text-[#9398A6] tracking-wider">YADRO</div>
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex flex-col gap-1" aria-label="Asosiy menyu">
+        <div className="px-3 pb-1.5 text-[11px] font-mono text-[#6E7382] tracking-wider">Arena</div>
+        {PRIMARY_ITEMS.map(renderLink)}
+      </nav>
+
+      <div className="my-4 h-px bg-white/[0.06]" />
+
+      <nav className="flex flex-col gap-1" aria-label="Rivojlanish">
+        <div className="px-3 pb-1.5 text-[11px] font-mono text-[#6E7382] tracking-wider">Progress</div>
+        {PROGRESS_ITEMS.map(renderLink)}
+      </nav>
+
+      <div className="flex-1" />
+
+      {isAdmin && (
+        <div className="pt-4 border-t border-white/[0.06]">
+          {renderLink({ id: 'admin', key: 'nav.admin', Icon: Shield })}
+        </div>
+      )}
+    </aside>
+  );
+}

@@ -1,0 +1,318 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Gift } from 'lucide-react';
+import { supabase, configured } from './lib/supabase';
+import {
+  loadDemoState,
+  mutateDemo,
+  signInDemoWithEmail,
+  clearDemoWelcomePending,
+  isOwnerEmail
+} from './lib/demoStore';
+import { fetchWallet, type Wallet } from './lib/wallet';
+import { syncPending } from './lib/offline';
+import { isOnboardingSeen, markOnboardingSeen } from './lib/settings';
+import { playBonusClaim } from './lib/sound';
+import { WELCOME_BONUS_YADRO } from './levels';
+import { Auth } from './Auth';
+import { Sidebar } from './components/Sidebar';
+import { BottomNav } from './components/BottomNav';
+import { BrandCrest } from './components/BrandCrest';
+import { CurrencyIcon } from './components/CurrencyIcon';
+import { OfflineBanner } from './components/OfflineBanner';
+import { InstallPrompt } from './components/InstallPrompt';
+import { Onboarding } from './components/Onboarding';
+import { Home } from './pages/Home';
+import { Battles } from './pages/Battles';
+import { Ranking } from './pages/Ranking';
+import { Duels } from './pages/Duels';
+import { Shop } from './pages/Shop';
+import { BattlePass } from './pages/BattlePass';
+import { DailyRewards } from './pages/DailyRewards';
+import { Missions } from './pages/Missions';
+import { Achievements } from './pages/Achievements';
+import { Profile as ProfilePage } from './pages/Profile';
+import { Admin } from './pages/Admin';
+
+export type Page =
+  | 'home'
+  | 'battles'
+  | 'ranking'
+  | 'duels'
+  | 'shop'
+  | 'battlepass'
+  | 'dailyrewards'
+  | 'missions'
+  | 'achievements'
+  | 'profile'
+  | 'admin';
+
+export interface Profile {
+  id: string;
+  full_name: string;
+  username: string;
+  xp: number;
+  pushups: number;
+  completed: number[];
+  best_streak: number;
+  streak: number;
+  last_active_date: string | null;
+  last_rep_at: string | null;
+  is_admin: boolean;
+  banned: boolean;
+  anomaly_flags: number;
+  created_at: string;
+  referral_code: string | null;
+  referred_by: string | null;
+  last_bonus_date: string | null;
+  bonus_streak: number;
+}
+
+export default function App() {
+  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [page, setPage] = useState<Page>('home');
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showWelcomeBonus, setShowWelcomeBonus] = useState(false);
+  const [floatGain, setFloatGain] = useState<{ id: number; amount: number } | null>(null);
+
+  const isAdmin = Boolean(profile?.is_admin) && isOwnerEmail(userEmail);
+
+  const loadUser = useCallback(async () => {
+    if (!configured) {
+      const s = loadDemoState();
+      if (s.signedIn) {
+        setProfile({ ...s.profile });
+        setUserEmail(s.profile.email);
+        setWallet({
+          user_id: s.profile.id,
+          balance: s.balance,
+          total_earned: s.totalEarned
+        });
+        if (s.welcomeBonusPending) {
+          setShowWelcomeBonus(true);
+        }
+      } else {
+        setProfile(null);
+        setUserEmail(null);
+        setWallet(null);
+      }
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const uid = sess.session?.user?.id;
+      const email = sess.session?.user?.email ?? null;
+      if (!uid) {
+        setProfile(null);
+        setUserEmail(null);
+        setWallet(null);
+        setLoading(false);
+        return;
+      }
+
+      const [{ data: prof }, wal] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
+        fetchWallet(uid)
+      ]);
+      if (prof) {
+        setProfile(prof as Profile);
+        setUserEmail(email);
+        setWallet(wal);
+        const bonusKey = `pl_welcome_seen_${uid}`;
+        if (!localStorage.getItem(bonusKey)) {
+          localStorage.setItem(bonusKey, '1');
+          setShowWelcomeBonus(true);
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadUser();
+    if (configured) {
+      syncPending();
+      const { data } = supabase.auth.onAuthStateChange(() => {
+        loadUser();
+      });
+      return () => data.subscription.unsubscribe();
+    }
+  }, [loadUser]);
+
+  // Keep body data-state accurate for automated inspection
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.dataset.state = loading ? 'loading' : profile ? 'playing' : 'title';
+  }, [loading, profile]);
+
+  // Guard: never stay on admin page if not the verified owner
+  useEffect(() => {
+    if (page === 'admin' && !isAdmin) setPage('home');
+  }, [page, isAdmin]);
+
+  const onCurrencyGain = useCallback((amount: number) => {
+    if (amount <= 0) return;
+    const id = Date.now();
+    setFloatGain({ id, amount });
+    window.setTimeout(() => {
+      setFloatGain((prev) => (prev?.id === id ? null : prev));
+    }, 1500);
+  }, []);
+
+  const handleDemoStart = useCallback(
+    (email: string, fullName?: string) => {
+      const { bonusAwarded } = signInDemoWithEmail(email, fullName);
+      loadUser();
+      if (bonusAwarded > 0) {
+        setShowWelcomeBonus(true);
+        playBonusClaim();
+        onCurrencyGain(bonusAwarded);
+      } else if (!isOnboardingSeen()) {
+        setShowOnboarding(true);
+      }
+    },
+    [loadUser, onCurrencyGain]
+  );
+
+  const closeWelcomeBonus = useCallback(() => {
+    setShowWelcomeBonus(false);
+    if (!configured) clearDemoWelcomePending();
+    markOnboardingSeen();
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    if (!configured) {
+      mutateDemo((s) => {
+        s.signedIn = false;
+      });
+      setProfile(null);
+      setUserEmail(null);
+      setWallet(null);
+      setShowWelcomeBonus(false);
+      setPage('home');
+      return;
+    }
+    await supabase.auth.signOut();
+    setProfile(null);
+    setUserEmail(null);
+    setWallet(null);
+    setShowWelcomeBonus(false);
+    setPage('home');
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#09090B] flex flex-col items-center justify-center gap-4">
+        <BrandCrest size={48} />
+        <div className="font-mono text-xs uppercase tracking-[0.22em] text-[#9398A6]">
+          Yuklanmoqda...
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return <Auth onDemoStart={handleDemoStart} />;
+  }
+
+  const navigate = (next: Page) => {
+    if (next === 'admin' && !isAdmin) return;
+    setPage(next);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  return (
+    <div className="min-h-screen bg-[#09090B] text-[#F5F2EB] flex">
+      <Sidebar page={page} onNavigate={navigate} isAdmin={isAdmin} wallet={wallet} />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Mobile Header */}
+        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-[#0D0E12]/95 border-b border-white/[0.07] flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => navigate('home')}
+            className="flex items-center gap-2.5"
+          >
+            <BrandCrest size={28} />
+            <span className="font-display text-xl font-extrabold uppercase tracking-wide text-[#F5F2EB] leading-none">
+              Pushup Legends
+            </span>
+          </button>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#14161D] border border-white/[0.08] font-mono text-xs font-bold tabular-nums">
+            <CurrencyIcon size={15} />
+            {(wallet?.balance ?? 0).toLocaleString()}
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 py-6 pb-24 lg:pb-10">
+          <OfflineBanner />
+          <InstallPrompt />
+
+          {page === 'home' && <Home profile={profile} onNavigate={navigate} wallet={wallet} refresh={loadUser} />}
+          {page === 'battles' && <Battles profile={profile} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
+          {page === 'ranking' && <Ranking profile={profile} />}
+          {page === 'duels' && <Duels profile={profile} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
+          {page === 'shop' && <Shop wallet={wallet} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
+          {page === 'battlepass' && <BattlePass profile={profile} wallet={wallet} refresh={loadUser} />}
+          {page === 'dailyrewards' && <DailyRewards refresh={loadUser} />}
+          {page === 'missions' && <Missions profile={profile} refresh={loadUser} />}
+          {page === 'achievements' && <Achievements profile={profile} />}
+          {page === 'profile' && <ProfilePage profile={profile} wallet={wallet} refresh={loadUser} onSignOut={handleSignOut} />}
+          {page === 'admin' && isAdmin && <Admin />}
+        </main>
+      </div>
+
+      <BottomNav page={page} onNavigate={navigate} isAdmin={isAdmin} />
+
+      {/* Floating YADRO gain indicator */}
+      {floatGain && (
+        <div
+          key={floatGain.id}
+          className="pointer-events-none fixed bottom-24 lg:bottom-8 right-6 z-[110] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#191610] border border-[#EAB308]/50 font-mono text-base font-bold text-[#FDE047] shadow-2xl animate-float-up tabular-nums"
+        >
+          <CurrencyIcon size={18} />+{floatGain.amount} YADRO
+        </div>
+      )}
+
+      {/* First-login +100 YADRO Welcome Bonus Modal */}
+      {showWelcomeBonus && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl bg-[#111318] border border-[#EAB308]/45 p-7 text-center shadow-2xl">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-[#EAB308]/15 border border-[#EAB308]/40 flex items-center justify-center mb-4">
+              <Gift className="w-8 h-8 text-[#FDE047]" />
+            </div>
+            <div className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#EAB308]">
+              Xush kelibsiz bonusi
+            </div>
+            <h2 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] mt-1 leading-none">
+              +{WELCOME_BONUS_YADRO} YADRO
+            </h2>
+            <p className="text-sm text-[#9398A6] mt-3 leading-relaxed">
+              Arenaga birinchi kirishingiz munosabati bilan hisobingizga{' '}
+              <b className="text-[#FDE047]">{WELCOME_BONUS_YADRO} YADRO</b> qo‘shildi! Endi Kul Vodiysi xaritasidan jangni boshlang.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                closeWelcomeBonus();
+                navigate('battles');
+              }}
+              className="mt-6 w-full py-3.5 rounded-xl bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] font-display text-2xl font-extrabold uppercase tracking-wide transition-colors cursor-pointer"
+            >
+              Xaritaga o‘tish
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showOnboarding && !showWelcomeBonus && <Onboarding onClose={() => setShowOnboarding(false)} />}
+    </div>
+  );
+}
+

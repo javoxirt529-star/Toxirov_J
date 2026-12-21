@@ -1,0 +1,754 @@
+import { useEffect, useState } from 'react';
+import {
+  Activity,
+  Ban,
+  Plus,
+  Search,
+  Shield,
+  Sparkles,
+  Users,
+  X
+} from 'lucide-react';
+import {
+  adminAdjustCurrency,
+  adminBan,
+  adminDashboard,
+  adminFetchSkins,
+  adminGrantItem,
+  adminListUsers,
+  adminResetProgress,
+  adminUpdateUser,
+  adminUpsertItem,
+  fetchAdminLog,
+  type AdminLogEntry,
+  type AdminSkinItem,
+  type AdminUser,
+  type DashboardStats
+} from '../lib/admin';
+import { SkeletonPreview } from '../components/SkeletonPreview';
+import { RARITIES, RARITY_COLORS, type SkinConfig } from '../lib/shop';
+import { useToast } from '../components/Toast';
+
+function createBlankSkin(): AdminSkinItem {
+  return {
+    id: 0,
+    name: 'YANGI OLOV SKIN',
+    description: 'Admin tomonidan yaratilgan maxsus skelet skini.',
+    rarity: 'Epik',
+    price: 250,
+    active: true,
+    available_until: null,
+    config: {
+      stroke: '#FF5C1A',
+      strokeWidth: 5,
+      glow: 14,
+      glowColor: 'rgba(255,92,26,0.75)',
+      jointColor: '#FDE047',
+      jointRadius: 6,
+      jointShape: 'diamond',
+      animation: 'pulse',
+      particles: { type: 'fire', count: 12, color: '#FBBF24' },
+      repBurst: { color: '#FF5C1A', count: 16 }
+    }
+  };
+}
+
+function hexToRgba(hex: string, alpha = 0.72): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(255,92,26,${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+export function Admin() {
+  const toast = useToast();
+  const [tab, setTab] = useState<'overview' | 'users' | 'skins' | 'log'>('overview');
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [skins, setSkins] = useState<AdminSkinItem[]>([]);
+  const [logs, setLogs] = useState<AdminLogEntry[]>([]);
+  const [query, setQuery] = useState('');
+  const [skinQuery, setSkinQuery] = useState('');
+  const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [editXp, setEditXp] = useState(0);
+  const [editPush, setEditPush] = useState(0);
+  const [yadroDelta, setYadroDelta] = useState(100);
+  const [grantSkinId, setGrantSkinId] = useState<number>(22);
+
+  // Live Skin Creator / Editor State
+  const [editorSkin, setEditorSkin] = useState<AdminSkinItem | null>(null);
+  const [editorCfg, setEditorCfg] = useState<SkinConfig | null>(null);
+  const [jsonMode, setJsonMode] = useState(false);
+  const [rawJson, setRawJson] = useState('');
+  const [savingSkin, setSavingSkin] = useState(false);
+
+  async function refreshAll() {
+    try {
+      const [st, ul, sk, lg] = await Promise.all([
+        adminDashboard(),
+        adminListUsers(query, 0),
+        adminFetchSkins(),
+        fetchAdminLog()
+      ]);
+      setStats(st);
+      setUsers(ul.users);
+      setSkins(sk);
+      setLogs(lg);
+    } catch (e) {
+      toast((e as Error).message || 'Admin ma’lumotlari yuklanmadi', 'error');
+    }
+  }
+
+  useEffect(() => {
+    refreshAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'users') return;
+    adminListUsers(query, 0)
+      .then((res) => setUsers(res.users))
+      .catch(() => {});
+  }, [query, tab]);
+
+  function openSkinEditor(sk: AdminSkinItem) {
+    setEditorSkin({ ...sk });
+    setEditorCfg(JSON.parse(JSON.stringify(sk.config)) as SkinConfig);
+    setRawJson(JSON.stringify(sk.config, null, 2));
+    setJsonMode(false);
+  }
+
+  function updateCfg(patch: Partial<SkinConfig>) {
+    setEditorCfg((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      setRawJson(JSON.stringify(next, null, 2));
+      return next;
+    });
+  }
+
+  async function handleSaveSkin() {
+    if (!editorSkin || !editorCfg) return;
+    if (!editorSkin.name.trim()) {
+      toast('Skin nomini kiriting', 'error');
+      return;
+    }
+    setSavingSkin(true);
+    try {
+      const finalCfg = jsonMode ? JSON.parse(rawJson) : editorCfg;
+      const savedId = await adminUpsertItem({
+        id: editorSkin.id,
+        name: editorSkin.name,
+        rarity: editorSkin.rarity,
+        price: editorSkin.price,
+        active: editorSkin.active,
+        description: editorSkin.description,
+        config: finalCfg
+      });
+      toast(
+        editorSkin.id === 0
+          ? `Yangi skin qo‘shildi: ${editorSkin.name} (#${savedId})`
+          : `${editorSkin.name} yangilandi`,
+        'success'
+      );
+      setEditorSkin(null);
+      setEditorCfg(null);
+      await refreshAll();
+    } catch (e) {
+      toast((e as Error).message || 'JSON yoki sozlamalar noto‘g‘ri', 'error');
+    } finally {
+      setSavingSkin(false);
+    }
+  }
+
+  function openEdit(u: AdminUser) {
+    setEditing(u);
+    setEditXp(u.xp);
+    setEditPush(u.pushups);
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    try {
+      await adminUpdateUser({
+        id: editing.id,
+        xp: editXp,
+        pushups: editPush,
+        full_name: editing.full_name,
+        username: editing.username
+      });
+      toast('Foydalanuvchi yangilandi', 'success');
+      setEditing(null);
+      await refreshAll();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  }
+
+  async function handleAdjustCurrency(mode: 'add' | 'subtract') {
+    if (!editing) return;
+    try {
+      const next = await adminAdjustCurrency(editing.id, mode, Math.abs(yadroDelta), 'admin_panel');
+      toast(`Yangi balans: ${next} YADRO`, 'success');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  }
+
+  async function handleGrantSkin() {
+    if (!editing) return;
+    try {
+      await adminGrantItem(editing.id, grantSkinId);
+      toast('Skin berildi', 'success');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  }
+
+  const filteredSkins = skins.filter(
+    (s) =>
+      !skinQuery.trim() ||
+      s.name.toLowerCase().includes(skinQuery.toLowerCase()) ||
+      s.rarity.toLowerCase().includes(skinQuery.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+            Admin Panel
+          </h1>
+          <p className="text-sm text-[#9398A6] mt-2">
+            Faqat egasi uchun: foydalanuvchilar, YADRO, skin yaratish va jurnal.
+          </p>
+        </div>
+
+        <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08]">
+          {([
+            { id: 'overview', label: 'Umumiy' },
+            { id: 'users', label: 'Foydalanuvchilar' },
+            { id: 'skins', label: `Skinlar (${skins.length})` },
+            { id: 'log', label: 'Jurnal' }
+          ] as const).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                tab === item.id ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === 'overview' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+            <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
+              <Users className="w-4 h-4 text-[#FF5C1A]" /> Jami foydalanuvchi
+            </div>
+            <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
+              {(stats?.total_users ?? 0).toLocaleString()}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+            <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
+              <Activity className="w-4 h-4 text-[#22C55E]" /> Bugun faol
+            </div>
+            <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
+              {(stats?.active_today ?? 0).toLocaleString()}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+            <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
+              <Shield className="w-4 h-4 text-[#EAB308]" /> Jami skinlar
+            </div>
+            <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
+              {skins.length}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'users' && (
+        <div className="space-y-4">
+          <div className="relative max-w-sm">
+            <Search className="w-4 h-4 text-[#6E7382] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Username yoki ism bo‘yicha qidirish..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#111318] border border-white/[0.08] focus:border-[#FF5C1A] outline-none text-sm text-[#F5F2EB]"
+            />
+          </div>
+
+          <div className="rounded-2xl bg-[#111318] border border-white/[0.08] overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-white/[0.07] text-[11px] font-mono uppercase text-[#6E7382]">
+                  <th className="py-3 px-5">Foydalanuvchi</th>
+                  <th className="py-3 px-4 text-right">XP</th>
+                  <th className="py-3 px-4 text-right">Push-up</th>
+                  <th className="py-3 px-5 text-right">Amal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.05]">
+                {users.map((u) => (
+                  <tr key={u.id}>
+                    <td className="py-3 px-5">
+                      <div className="text-sm font-semibold text-[#F5F2EB] flex items-center gap-2">
+                        {u.full_name}
+                        {u.banned && <span className="text-[10px] font-mono text-[#F87171]">BAN</span>}
+                      </div>
+                      <div className="font-mono text-xs text-[#6E7382]">@{u.username}</div>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-sm text-[#FF8047] text-right tabular-nums">{u.xp}</td>
+                    <td className="py-3 px-4 font-mono text-sm text-[#F5F2EB] text-right tabular-nums">{u.pushups}</td>
+                    <td className="py-3 px-5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(u)}
+                        className="px-3 py-1.5 rounded-lg border border-white/12 text-xs font-semibold text-[#F5F2EB] hover:bg-white/[0.05]"
+                      >
+                        Tahrirlash
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'skins' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative max-w-sm w-full">
+              <Search className="w-4 h-4 text-[#6E7382] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={skinQuery}
+                onChange={(e) => setSkinQuery(e.target.value)}
+                placeholder="Skin nomi yoki nodirligi..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#111318] border border-white/[0.08] focus:border-[#FF5C1A] outline-none text-sm text-[#F5F2EB]"
+              />
+            </div>
+
+            <button
+              type="button"
+              data-testid="add-skin-btn"
+              onClick={() => openSkinEditor(createBlankSkin())}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              Yangi skin qo‘shish
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {filteredSkins.slice(0, 48).map((sk) => (
+              <button
+                key={sk.id}
+                type="button"
+                onClick={() => openSkinEditor(sk)}
+                className="rounded-xl bg-[#111318] border border-white/[0.08] hover:border-[#FF5C1A]/50 p-4 text-left transition-colors"
+              >
+                <div className="bg-[#09090B] rounded-lg flex items-center justify-center py-2 mb-3">
+                  <SkeletonPreview config={sk.config} size={106} />
+                </div>
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase">
+                  <span style={{ color: RARITY_COLORS[sk.rarity] ?? '#9CA3AF' }}>
+                    {sk.rarity} · #{sk.id}
+                  </span>
+                  {!sk.active && <span className="text-[#F87171]">Yashirin</span>}
+                </div>
+                <div className="font-display text-2xl font-bold uppercase text-[#F5F2EB] leading-tight mt-0.5 truncate">
+                  {sk.name}
+                </div>
+                <div className="font-mono text-xs text-[#9398A6] mt-1">{sk.price} YADRO</div>
+              </button>
+            ))}
+          </div>
+          {filteredSkins.length > 48 && (
+            <p className="text-xs font-mono text-[#6E7382] text-center">
+              Yana {filteredSkins.length - 48} ta skin mavjud — qidiruv orqali tez topishingiz mumkin.
+            </p>
+          )}
+        </div>
+      )}
+
+      {tab === 'log' && (
+        <div className="rounded-2xl bg-[#111318] border border-white/[0.08] divide-y divide-white/[0.05]">
+          {logs.map((l) => (
+            <div key={l.id} className="px-5 py-3.5 flex items-center justify-between gap-4 text-sm">
+              <div>
+                <div className="font-mono text-xs text-[#FF8047] font-semibold">{l.action}</div>
+                <div className="text-xs text-[#C4C8D4] mt-0.5">{l.details ?? '—'}</div>
+              </div>
+              <div className="font-mono text-[11px] text-[#6E7382]">
+                {new Date(l.created_at).toLocaleString()}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* User Edit Modal */}
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setEditing(null)}>
+          <div className="w-full max-w-md bg-[#111318] border border-white/12 rounded-2xl p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                @{editing.username}
+              </h3>
+              <button type="button" onClick={() => setEditing(null)} className="text-[#9398A6] hover:text-[#F5F2EB]">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="space-y-1">
+                <span className="text-[11px] font-mono text-[#9398A6]">XP</span>
+                <input
+                  type="number"
+                  value={editXp}
+                  onChange={(e) => setEditXp(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] font-mono text-sm text-[#F5F2EB]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] font-mono text-[#9398A6]">Push-up</span>
+                <input
+                  type="number"
+                  value={editPush}
+                  onChange={(e) => setEditPush(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] font-mono text-sm text-[#F5F2EB]"
+                />
+              </label>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={saveEdit}
+                className="flex-1 py-2.5 rounded-lg bg-[#FF5C1A] text-[#09090B] text-xs font-bold uppercase"
+              >
+                Saqlash
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await adminBan(editing.id, !editing.banned);
+                  setEditing(null);
+                  await refreshAll();
+                }}
+                className="px-3.5 py-2.5 rounded-lg border border-[#EF4444]/40 text-[#FCA5A5] text-xs font-semibold inline-flex items-center gap-1"
+              >
+                <Ban className="w-3.5 h-3.5" /> {editing.banned ? 'Unban' : 'Ban'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await adminResetProgress(editing.id);
+                  setEditing(null);
+                  await refreshAll();
+                }}
+                className="px-3.5 py-2.5 rounded-lg border border-white/12 text-[#C4C8D4] text-xs font-semibold"
+              >
+                Reset
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-white/[0.07] space-y-2">
+              <div className="text-[11px] font-mono text-[#9398A6]">YADRO boshqaruvi</div>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  value={yadroDelta}
+                  onChange={(e) => setYadroDelta(Number(e.target.value))}
+                  className="flex-1 px-3 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] font-mono text-sm text-[#F5F2EB]"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleAdjustCurrency('add')}
+                  className="px-3.5 rounded-lg bg-[#22C55E]/20 text-[#4ADE80] text-xs font-bold"
+                >
+                  + Qo‘shish
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAdjustCurrency('subtract')}
+                  className="px-3.5 rounded-lg bg-[#EF4444]/20 text-[#F87171] text-xs font-bold"
+                >
+                  - Ayirish
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-white/[0.07] flex gap-2">
+              <select
+                value={grantSkinId}
+                onChange={(e) => setGrantSkinId(Number(e.target.value))}
+                className="flex-1 px-3 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] text-xs text-[#F5F2EB]"
+              >
+                {skins.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleGrantSkin}
+                className="px-3.5 rounded-lg border border-[#EAB308]/40 text-[#FDE047] text-xs font-semibold inline-flex items-center gap-1"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Berish
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Skin Creator / Editor Modal */}
+      {editorSkin && editorCfg && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => { setEditorSkin(null); setEditorCfg(null); }}
+        >
+          <div
+            className="w-full max-w-3xl bg-[#111318] border border-white/12 rounded-2xl overflow-hidden my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.07]">
+              <h3 className="font-display text-3xl font-bold uppercase text-[#F5F2EB]">
+                {editorSkin.id === 0 ? 'Yangi skin yaratish' : `Skin tahrirlash #${editorSkin.id}`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => { setEditorSkin(null); setEditorCfg(null); }}
+                className="p-1.5 rounded-lg text-[#9398A6] hover:text-[#F5F2EB]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid md:grid-cols-12">
+              {/* Live Animated Pedestal */}
+              <div className="md:col-span-5 bg-[#09090B] surface-grid flex flex-col items-center justify-center p-6 border-b md:border-b-0 md:border-r border-white/[0.07]">
+                <SkeletonPreview config={editorCfg} large />
+                <div className="mt-3 text-center">
+                  <div
+                    className="font-mono text-[11px] uppercase font-bold"
+                    style={{ color: RARITY_COLORS[editorSkin.rarity] ?? '#9CA3AF' }}
+                  >
+                    {editorSkin.rarity}
+                  </div>
+                  <div className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                    {editorSkin.name || 'SKIN NOMI'}
+                  </div>
+                  <div className="font-mono text-xs text-[#EAB308]">{editorSkin.price} YADRO</div>
+                </div>
+              </div>
+
+              {/* Builder Controls */}
+              <div className="md:col-span-7 p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-mono text-[#9398A6]">Skin nomi</span>
+                    <input
+                      type="text"
+                      value={editorSkin.name}
+                      onChange={(e) => setEditorSkin({ ...editorSkin, name: e.target.value.toUpperCase() })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] text-sm font-semibold text-[#F5F2EB]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-mono text-[#9398A6]">Nodirlik</span>
+                    <select
+                      value={editorSkin.rarity}
+                      onChange={(e) => setEditorSkin({ ...editorSkin, rarity: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] text-sm text-[#F5F2EB]"
+                    >
+                      {RARITIES.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <label className="space-y-1 block">
+                  <span className="text-[11px] font-mono text-[#9398A6]">Tavsif</span>
+                  <input
+                    type="text"
+                    value={editorSkin.description}
+                    onChange={(e) => setEditorSkin({ ...editorSkin, description: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] text-sm text-[#F5F2EB]"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-3 items-end">
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-mono text-[#9398A6]">Narx (YADRO)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editorSkin.price}
+                      onChange={(e) => setEditorSkin({ ...editorSkin, price: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] font-mono text-sm text-[#F5F2EB]"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 py-2.5 px-3 rounded-lg bg-[#0D0E12] border border-white/[0.1] text-xs text-[#F5F2EB] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editorSkin.active}
+                      onChange={(e) => setEditorSkin({ ...editorSkin, active: e.target.checked })}
+                      className="accent-[#FF5C1A]"
+                    />
+                    Do‘konda ko‘rinsin
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+                  <span className="text-xs font-mono text-[#9398A6] uppercase">Vizual effektlar</span>
+                  <button
+                    type="button"
+                    onClick={() => setJsonMode((v) => !v)}
+                    className="text-xs font-mono text-[#FF8047] hover:underline"
+                  >
+                    {jsonMode ? 'Oddiy konstruktor' : 'JSON tahrirlash'}
+                  </button>
+                </div>
+
+                {jsonMode ? (
+                  <textarea
+                    value={rawJson}
+                    onChange={(e) => setRawJson(e.target.value)}
+                    rows={8}
+                    className="w-full p-3 rounded-lg bg-[#0D0E12] border border-white/[0.1] font-mono text-xs text-[#F5F2EB]"
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-mono text-[#9398A6]">Skelet rangi</span>
+                        <input
+                          type="color"
+                          value={editorCfg.stroke.startsWith('#') ? editorCfg.stroke : '#FF5C1A'}
+                          onChange={(e) =>
+                            updateCfg({ stroke: e.target.value, glowColor: hexToRgba(e.target.value, 0.72) })
+                          }
+                          className="w-full h-9 rounded bg-[#0D0E12] border border-white/[0.1] cursor-pointer"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-mono text-[#9398A6]">Bo‘g‘im rangi</span>
+                        <input
+                          type="color"
+                          value={editorCfg.jointColor.startsWith('#') ? editorCfg.jointColor : '#FDE047'}
+                          onChange={(e) => updateCfg({ jointColor: e.target.value })}
+                          className="w-full h-9 rounded bg-[#0D0E12] border border-white/[0.1] cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3">
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-mono text-[#9398A6]">Animatsiya</span>
+                        <select
+                          value={editorCfg.animation ?? 'none'}
+                          onChange={(e) => updateCfg({ animation: e.target.value as SkinConfig['animation'] })}
+                          className="w-full px-2 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] text-xs text-[#F5F2EB]"
+                        >
+                          <option value="none">Oddiy</option>
+                          <option value="pulse">Pulse</option>
+                          <option value="wave">Wave</option>
+                          <option value="rainbow">Rainbow</option>
+                          <option value="glitch">Glitch</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-mono text-[#9398A6]">Bo‘g‘im shakli</span>
+                        <select
+                          value={editorCfg.jointShape ?? 'circle'}
+                          onChange={(e) => updateCfg({ jointShape: e.target.value as SkinConfig['jointShape'] })}
+                          className="w-full px-2 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] text-xs text-[#F5F2EB]"
+                        >
+                          <option value="circle">Doira</option>
+                          <option value="diamond">Olmos</option>
+                          <option value="star">Yulduz</option>
+                          <option value="ring">Halqa</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-mono text-[#9398A6]">Zarrachalar</span>
+                        <select
+                          value={editorCfg.particles?.type ?? 'none'}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            updateCfg({
+                              particles:
+                                v === 'none'
+                                  ? undefined
+                                  : { type: v as 'fire' | 'snow' | 'star' | 'spark', count: 12, color: editorCfg.jointColor }
+                            });
+                          }}
+                          className="w-full px-2 py-2 rounded-lg bg-[#0D0E12] border border-white/[0.1] text-xs text-[#F5F2EB]"
+                        >
+                          <option value="none">Yo‘q</option>
+                          <option value="fire">Olov</option>
+                          <option value="snow">Muz</option>
+                          <option value="star">Yulduz</option>
+                          <option value="spark">Uchqun</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-mono text-[#9398A6]">Chiziq qalinligi: {editorCfg.strokeWidth}</span>
+                        <input
+                          type="range"
+                          min={2}
+                          max={8}
+                          value={editorCfg.strokeWidth}
+                          onChange={(e) => updateCfg({ strokeWidth: Number(e.target.value) })}
+                          className="w-full accent-[#FF5C1A]"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-mono text-[#9398A6]">Nur (Glow): {editorCfg.glow}</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={24}
+                          value={editorCfg.glow}
+                          onChange={(e) => updateCfg({ glow: Number(e.target.value) })}
+                          className="w-full accent-[#FF5C1A]"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={savingSkin}
+                  onClick={handleSaveSkin}
+                  className="w-full py-3 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] disabled:opacity-60 text-[#09090B] text-xs font-extrabold uppercase tracking-wider transition-colors"
+                >
+                  {savingSkin ? 'Saqlanmoqda...' : editorSkin.id === 0 ? 'Skinni do‘konga qo‘shish' : 'O‘zgarishlarni saqlash'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

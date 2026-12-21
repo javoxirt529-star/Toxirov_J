@@ -1,0 +1,181 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Barlow Condensed", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-obsidian: #09090b;
+  --color-iron: #111318;
+  --color-slate-surface: #171a22;
+  --color-slate-raised: #1e222c;
+  --color-bone: #f5f2eb;
+  --color-pewter: #9398a6;
+  --color-ember: #ff5c1a;
+  --color-ember-soft: #ff8047;
+  --color-forge-gold: #eab308;
+  --color-steel-green: #22c55e;
+  --color-crimson: #ef4444;
+}
+
+:root {
+  color-scheme: dark;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body {
+  background-color: #09090b;
+  color: #f5f2eb;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle tactical grid texture for arena depth */
+.surface-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Smooth focus ring for accessibility */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #ff5c1a;
+  outline-offset: 2px;
+}
+
+/* Rep counter punch animation (compositor-only) */
+@keyframes rep-pop {
+  0% {
+    transform: scale(1.22);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-rep-pop {
+  animation: rep-pop 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes float-up {
+  0% {
+    transform: translate(-50%, 16px) scale(0.95);
+    opacity: 0;
+  }
+  18% {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+  }
+  82% {
+    transform: translate(-50%, -8px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -26px) scale(0.96);
+    opacity: 0;
+  }
+}
+
+.animate-float-up {
+  animation: float-up 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes damage-flash {
+  0% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-damage-flash {
+  animation: damage-flash 200ms ease-out forwards;
+}
+
+@keyframes arena-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-5px, 3px, 0); }
+  40% { transform: translate3d(5px, -3px, 0); }
+  60% { transform: translate3d(-4px, -2px, 0); }
+  80% { transform: translate3d(3px, 2px, 0); }
+}
+
+.animate-arena-shake {
+  animation: arena-shake 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dmg-pop {
+  0% { transform: translate(-50%, 0) scale(0.7); opacity: 0; }
+  18% { transform: translate(-50%, -18px) scale(1.25); opacity: 1; }
+  75% { transform: translate(-50%, -56px) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -78px) scale(0.9); opacity: 0; }
+}
+
+.animate-dmg-pop {
+  animation: dmg-pop 850ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes node-beacon {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+.animate-node-beacon {
+  animation: node-beacon 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes rage-pulse {
+  0%, 100% { box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.65), 0 0 28px rgba(239, 68, 68, 0.28); }
+  50% { box-shadow: inset 0 0 0 3px rgba(249, 115, 22, 0.9), 0 0 42px rgba(239, 68, 68, 0.5); }
+}
+
+.animate-rage-pulse {
+  animation: rage-pulse 1.1s ease-in-out infinite;
+}
+
+/* Custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0d0e12;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #272b36;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4050;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,145 @@
+import { useState } from 'react';
+import {
+  Home,
+  Swords,
+  ShoppingBag,
+  Award,
+  MoreHorizontal,
+  Users,
+  BarChart3,
+  Gift,
+  Target,
+  Trophy,
+  User,
+  Shield,
+  X
+} from 'lucide-react';
+import type { Page } from '../App';
+import { useT } from '../i18n';
+
+interface Props {
+  page: Page;
+  onNavigate: (p: Page) => void;
+  isAdmin: boolean;
+}
+
+const MAIN_TABS: { id: Page; key: string; Icon: typeof Home }[] = [
+  { id: 'home', key: 'nav.home', Icon: Home },
+  { id: 'battles', key: 'nav.battles', Icon: Swords },
+  { id: 'battlepass', key: 'nav.battlepass', Icon: Award },
+  { id: 'shop', key: 'nav.shop', Icon: ShoppingBag }
+];
+
+const MORE_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
+  { id: 'duels', key: 'nav.duels', Icon: Users },
+  { id: 'ranking', key: 'nav.ranking', Icon: BarChart3 },
+  { id: 'dailyrewards', key: 'nav.dailyrewards', Icon: Gift },
+  { id: 'missions', key: 'nav.missions', Icon: Target },
+  { id: 'achievements', key: 'nav.achievements', Icon: Trophy },
+  { id: 'profile', key: 'nav.profile', Icon: User }
+];
+
+export function BottomNav({ page, onNavigate, isAdmin }: Props) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+
+  const isMoreActive = !MAIN_TABS.some((tab) => tab.id === page);
+
+  const go = (p: Page) => {
+    onNavigate(p);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <nav
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D0E12]/95 border-t border-white/[0.08] pb-[var(--safe-bottom)]"
+        aria-label="Mobil navigatsiya"
+      >
+        <div className="grid grid-cols-5 h-16">
+          {MAIN_TABS.map(({ id, key, Icon }) => {
+            const active = page === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => go(id)}
+                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                  active ? 'text-[#FF5C1A]' : 'text-[#9398A6]'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className="truncate max-w-[68px]">{t(key)}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+              isMoreActive ? 'text-[#FF5C1A]' : 'text-[#9398A6]'
+            }`}
+          >
+            <MoreHorizontal className="w-5 h-5" />
+            <span>Menyu</span>
+          </button>
+        </div>
+      </nav>
+
+      {open && (
+        <div className="lg:hidden fixed inset-0 z-50 bg-black/75 flex items-end" onClick={() => setOpen(false)}>
+          <div
+            className="w-full bg-[#111318] border-t border-white/10 rounded-t-2xl p-5 pb-[calc(1.25rem+var(--safe-bottom))]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <span className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">Bo‘limlar</span>
+              <button
+                type="button"
+                aria-label="Yopish"
+                onClick={() => setOpen(false)}
+                className="p-2 rounded-lg text-[#9398A6] hover:text-[#F5F2EB] hover:bg-white/[0.05]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {MORE_ITEMS.map(({ id, key, Icon }) => {
+                const active = page === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => go(id)}
+                    className={`flex items-center gap-3 p-3.5 rounded-lg border text-sm font-medium text-left transition-colors ${
+                      active
+                        ? 'bg-[#FF5C1A]/12 border-[#FF5C1A]/40 text-[#F5F2EB]'
+                        : 'bg-[#171A22] border-white/[0.07] text-[#9398A6] hover:text-[#F5F2EB]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#FF5C1A]' : ''}`} />
+                    <span className="truncate">{t(key)}</span>
+                  </button>
+                );
+              })}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => go('admin')}
+                  className={`flex items-center gap-3 p-3.5 rounded-lg border text-sm font-medium text-left transition-colors col-span-2 ${
+                    page === 'admin'
+                      ? 'bg-[#FF5C1A]/12 border-[#FF5C1A]/40 text-[#F5F2EB]'
+                      : 'bg-[#171A22] border-white/[0.07] text-[#9398A6] hover:text-[#F5F2EB]'
+                  }`}
+                >
+                  <Shield className="w-4 h-4 shrink-0" />
+                  <span>{t('nav.admin')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
