@@ -1,5 +1,6 @@
 import { BOSSES, WELCOME_BONUS_YADRO, getLevelInfo, getDailyRewardForDay, getBattlePassXpForLevel } from '../levels';
 import type { ShopItem } from './shop';
+import { applyBucketDelta, type YadroBucket } from './economy';
 
 export const OWNER_EMAIL = 'javoxirt529@gmail.com';
 
@@ -42,6 +43,8 @@ export interface DemoLedgerEntry {
   delta: number;
   reason: string;
   ref_id: string | null;
+  bucket?: YadroBucket;
+  balance_after?: number;
   created_at: string;
 }
 
@@ -60,6 +63,12 @@ export interface DemoState {
   profile: DemoProfile;
   balance: number;
   totalEarned: number;
+  earnedBalance: number;
+  purchasedBalance: number;
+  bonusBalance: number;
+  lockedBalance: number;
+  refundableBalance: number;
+  lifetimeSpent: number;
   ledger: DemoLedgerEntry[];
   ownedItems: number[];
   equippedSkinId: number;
@@ -173,12 +182,20 @@ export function createFreshAccountState(email: string, fullName?: string): DemoS
     },
     balance: WELCOME_BONUS_YADRO,
     totalEarned: WELCOME_BONUS_YADRO,
+    earnedBalance: 0,
+    purchasedBalance: 0,
+    bonusBalance: WELCOME_BONUS_YADRO,
+    lockedBalance: 0,
+    refundableBalance: 0,
+    lifetimeSpent: 0,
     ledger: [
       {
         id: 1,
         delta: WELCOME_BONUS_YADRO,
         reason: 'welcome_bonus',
         ref_id: 'first_login',
+        bucket: 'bonus',
+        balance_after: WELCOME_BONUS_YADRO,
         created_at: now
       }
     ],
@@ -239,11 +256,17 @@ export function createInitialDemoState(): DemoState {
     },
     balance: 1450,
     totalEarned: 2180,
+    earnedBalance: 1350,
+    purchasedBalance: 0,
+    bonusBalance: 100,
+    lockedBalance: 0,
+    refundableBalance: 0,
+    lifetimeSpent: 730,
     ledger: [
-      { id: 1, delta: 200, reason: 'battle_pass_reward', ref_id: 'bp_5', created_at: now },
-      { id: 2, delta: -150, reason: 'purchase', ref_id: 'item_13', created_at: now },
-      { id: 3, delta: 25, reason: 'daily_login', ref_id: 'day_5', created_at: now },
-      { id: 4, delta: 14, reason: 'boss_win', ref_id: 'boss_3', created_at: now }
+      { id: 1, delta: 200, reason: 'battle_pass_reward', ref_id: 'bp_5', bucket: 'earned', balance_after: 1450, created_at: now },
+      { id: 2, delta: -150, reason: 'purchase', ref_id: 'item_13', bucket: 'earned', balance_after: 1250, created_at: now },
+      { id: 3, delta: 25, reason: 'daily_login', ref_id: 'day_5', bucket: 'earned', balance_after: 1400, created_at: now },
+      { id: 4, delta: 14, reason: 'boss_win', ref_id: 'boss_3', bucket: 'earned', balance_after: 1375, created_at: now }
     ],
     ownedItems: [1, 13, 18, 22],
     equippedSkinId: 22,
@@ -360,9 +383,22 @@ export function loadDemoState(): DemoState {
     const mergedProfile = { ...base.profile, ...(parsed.profile ?? {}) };
     mergedProfile.is_admin = isOwnerEmail(mergedProfile.email);
     const globalSkins = loadGlobalCustomSkins();
+    const mergedBalance = typeof parsed.balance === 'number' ? parsed.balance : base.balance;
+    const hasBuckets =
+      typeof parsed.earnedBalance === 'number' ||
+      typeof parsed.bonusBalance === 'number' ||
+      typeof parsed.purchasedBalance === 'number' ||
+      typeof parsed.refundableBalance === 'number';
     return {
       ...base,
       ...parsed,
+      balance: mergedBalance,
+      earnedBalance: hasBuckets ? (parsed.earnedBalance ?? 0) : mergedBalance,
+      purchasedBalance: hasBuckets ? (parsed.purchasedBalance ?? 0) : 0,
+      bonusBalance: hasBuckets ? (parsed.bonusBalance ?? 0) : 0,
+      lockedBalance: typeof parsed.lockedBalance === 'number' ? parsed.lockedBalance : 0,
+      refundableBalance: hasBuckets ? (parsed.refundableBalance ?? 0) : 0,
+      lifetimeSpent: typeof parsed.lifetimeSpent === 'number' ? parsed.lifetimeSpent : 0,
       profile: mergedProfile,
       customSkins: globalSkins.length > 0 ? globalSkins : Array.isArray(parsed.customSkins) ? parsed.customSkins : [],
       bp: { ...base.bp, ...(parsed.bp ?? {}) },
@@ -400,16 +436,36 @@ export function mutateDemo(fn: (s: DemoState) => void): DemoState {
 }
 
 export function pushDemoLedger(s: DemoState, delta: number, reason: string, refId?: string) {
+  const { next, bucket } = applyBucketDelta(
+    {
+      earned_balance: s.earnedBalance ?? s.balance,
+      purchased_balance: s.purchasedBalance ?? 0,
+      bonus_balance: s.bonusBalance ?? 0,
+      locked_balance: s.lockedBalance ?? 0,
+      refundable_balance: s.refundableBalance ?? 0
+    },
+    delta,
+    reason
+  );
+  s.earnedBalance = next.earned_balance;
+  s.purchasedBalance = next.purchased_balance;
+  s.bonusBalance = next.bonus_balance;
+  s.lockedBalance = next.locked_balance;
+  s.refundableBalance = next.refundable_balance;
+  s.balance = next.earned_balance + next.purchased_balance + next.bonus_balance + next.refundable_balance;
+  if (delta > 0) s.totalEarned += delta;
+  if (delta < 0) s.lifetimeSpent = (s.lifetimeSpent ?? 0) + Math.abs(delta);
+
   s.ledger.unshift({
     id: s.nextLedgerId++,
     delta,
     reason,
     ref_id: refId ?? null,
+    bucket,
+    balance_after: s.balance,
     created_at: new Date().toISOString()
   });
   if (s.ledger.length > 40) s.ledger.length = 40;
-  s.balance = Math.max(0, s.balance + delta);
-  if (delta > 0) s.totalEarned += delta;
 }
 
 export function awardDemoBpXp(s: DemoState, amount: number) {

@@ -17,6 +17,12 @@ import {
   xpToNext
 } from '../levels.ts';
 import { FULL_SKIN_CATALOG } from './skinCatalog.ts';
+import {
+  applyBucketDelta,
+  computeBucketSpendPlan,
+  computeReconciliation,
+  computeSpendableTotal
+} from './economy.ts';
 
 describe('Pushup Legends level math', () => {
   it('computes progressive XP thresholds monotonically', () => {
@@ -96,5 +102,53 @@ describe('Pushup Legends level math', () => {
     assert.equal(FULL_SKIN_CATALOG.length, 100);
     const uniqueIds = new Set(FULL_SKIN_CATALOG.map((s) => s.id));
     assert.equal(uniqueIds.size, 100);
+  });
+});
+
+describe('Pushup Legends core economy buckets', () => {
+  it('spends in deterministic order bonus -> earned -> refundable -> purchased and ignores locked', () => {
+    const w = {
+      earned_balance: 80,
+      purchased_balance: 100,
+      bonus_balance: 50,
+      locked_balance: 999,
+      refundable_balance: 20
+    };
+    assert.equal(computeSpendableTotal(w), 250);
+    const plan = computeBucketSpendPlan(w, 160);
+    assert.deepEqual(plan, {
+      bonus: 50,
+      earned: 80,
+      refundable: 20,
+      purchased: 10,
+      total: 160
+    });
+    assert.equal(computeBucketSpendPlan(w, 251), null);
+  });
+
+  it('routes welcome bonus to bonus bucket and reconciles cleanly', () => {
+    const empty = {
+      earned_balance: 0,
+      purchased_balance: 0,
+      bonus_balance: 0,
+      locked_balance: 0,
+      refundable_balance: 0
+    };
+    const afterWelcome = applyBucketDelta(empty, 100, 'welcome_bonus');
+    assert.equal(afterWelcome.bucket, 'bonus');
+    assert.equal(afterWelcome.next.bonus_balance, 100);
+
+    const afterBoss = applyBucketDelta(afterWelcome.next, 40, 'boss_win');
+    assert.equal(afterBoss.bucket, 'earned');
+    assert.equal(afterBoss.next.earned_balance, 40);
+
+    const afterShop = applyBucketDelta(afterBoss.next, -120, 'shop');
+    assert.equal(afterShop.next.bonus_balance, 0);
+    assert.equal(afterShop.next.earned_balance, 20);
+
+    const rec = computeReconciliation([{ ...afterShop.next, balance: 20 }], 20);
+    assert.equal(rec.healthy, true);
+    assert.equal(rec.bucketSumMismatch, 0);
+    assert.equal(rec.walletLedgerDrift, 0);
   });
 });

@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import {
   Activity,
   Ban,
+  Camera,
+  CheckCircle2,
+  Coins,
   Plus,
   Search,
   Shield,
@@ -20,10 +23,13 @@ import {
   adminUpdateUser,
   adminUpsertItem,
   fetchAdminLog,
+  fetchTreasurySummary,
+  takeTreasurySnapshot,
   type AdminLogEntry,
   type AdminSkinItem,
   type AdminUser,
-  type DashboardStats
+  type DashboardStats,
+  type TreasurySummary
 } from '../lib/admin';
 import { SkeletonPreview } from '../components/SkeletonPreview';
 import { RARITIES, RARITY_COLORS, type SkinConfig } from '../lib/shop';
@@ -64,8 +70,11 @@ function hexToRgba(hex: string, alpha = 0.72): string {
 
 export function Admin() {
   const toast = useToast();
-  const [tab, setTab] = useState<'overview' | 'users' | 'skins' | 'log'>('overview');
+  const [tab, setTab] = useState<'overview' | 'treasury' | 'users' | 'skins' | 'log'>('overview');
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [treasury, setTreasury] = useState<TreasurySummary | null>(null);
+  const [treasuryError, setTreasuryError] = useState<string | null>(null);
+  const [takingSnapshot, setTakingSnapshot] = useState(false);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [skins, setSkins] = useState<AdminSkinItem[]>([]);
   const [logs, setLogs] = useState<AdminLogEntry[]>([]);
@@ -96,8 +105,32 @@ export function Admin() {
       setUsers(ul.users);
       setSkins(sk);
       setLogs(lg);
+      try {
+        const tr = await fetchTreasurySummary();
+        setTreasury(tr);
+        setTreasuryError(null);
+      } catch (te) {
+        setTreasuryError((te as Error).message || 'G‘azna jadvali hali Supabase’da yoqilmagan');
+      }
     } catch (e) {
       toast((e as Error).message || 'Admin ma’lumotlari yuklanmadi', 'error');
+    }
+  }
+
+  async function handleTakeSnapshot() {
+    setTakingSnapshot(true);
+    try {
+      const snap = await takeTreasurySnapshot();
+      setTreasury((prev) =>
+        prev
+          ? { ...prev, snapshots: [snap, ...prev.snapshots].slice(0, 10) }
+          : prev
+      );
+      toast('G‘azna tekshiruv snapshot saqlandi', 'success');
+    } catch (e) {
+      toast((e as Error).message || 'Snapshot olib bo‘lmadi', 'error');
+    } finally {
+      setTakingSnapshot(false);
     }
   }
 
@@ -229,6 +262,7 @@ export function Admin() {
         <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08]">
           {([
             { id: 'overview', label: 'Umumiy' },
+            { id: 'treasury', label: 'G‘azna' },
             { id: 'users', label: 'Foydalanuvchilar' },
             { id: 'skins', label: `Skinlar (${skins.length})` },
             { id: 'log', label: 'Jurnal' }
@@ -273,6 +307,120 @@ export function Admin() {
               {skins.length}
             </div>
           </div>
+        </div>
+      )}
+
+      {tab === 'treasury' && (
+        <div className="space-y-6">
+          {treasuryError && (
+            <div className="rounded-xl bg-[#EAB308]/10 border border-[#EAB308]/35 px-4 py-3 text-sm text-[#FDE047]">
+              Supabase bazangizda <code className="font-mono">phase24_core_economy_treasury.sql</code> ishga tushirilgandan keyin jonli G‘azna ko‘rsatkichlari ko‘rinadi. ({treasuryError})
+            </div>
+          )}
+
+          {treasury && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+                  <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
+                    <Coins className="w-4 h-4 text-[#EAB308]" /> Muomaladagi YADRO
+                  </div>
+                  <div className="font-display text-4xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
+                    {treasury.live.total_spendable.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] font-mono text-[#6E7382] mt-1">
+                    {treasury.live.wallet_count} ta hamyon · {treasury.live.total_locked.toLocaleString()} muzlatilgan
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+                  <div className="text-xs font-mono text-[#9398A6] uppercase">Bugun chiqarildi</div>
+                  <div className="font-display text-4xl font-extrabold text-[#4ADE80] tabular-nums mt-2">
+                    +{treasury.live.minted_today.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] font-mono text-[#6E7382] mt-1">
+                    Bugun sarflandi: -{treasury.live.spent_today.toLocaleString()}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+                  <div className="text-xs font-mono text-[#9398A6] uppercase">Taqsimot (4 cho‘ntak)</div>
+                  <div className="font-mono text-xs text-[#C4C8D4] space-y-1 mt-2 tabular-nums">
+                    <div className="flex justify-between"><span>Ishlab topilgan:</span><b className="text-[#4ADE80]">{treasury.live.earned_balance.toLocaleString()}</b></div>
+                    <div className="flex justify-between"><span>Bonus:</span><b className="text-[#FDE047]">{treasury.live.bonus_balance.toLocaleString()}</b></div>
+                    <div className="flex justify-between"><span>Xarid qilingan:</span><b className="text-[#60A5FA]">{treasury.live.purchased_balance.toLocaleString()}</b></div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-mono text-[#9398A6] uppercase">Balans nazorati</div>
+                    <div className="flex items-center gap-2 mt-2 font-mono text-sm font-bold">
+                      <CheckCircle2 className={`w-4 h-4 ${treasury.live.bucket_sum_mismatch === 0 ? 'text-[#22C55E]' : 'text-[#EF4444]'}`} />
+                      <span className={treasury.live.bucket_sum_mismatch === 0 ? 'text-[#4ADE80]' : 'text-[#FCA5A5]'}>
+                        Farq: {treasury.live.bucket_sum_mismatch}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={takingSnapshot}
+                    onClick={handleTakeSnapshot}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] disabled:opacity-60 text-[#09090B] text-xs font-extrabold uppercase tracking-wider transition-colors"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    {takingSnapshot ? 'Saqlanmoqda...' : 'Tekshiruv snapshot olish'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid lg:grid-cols-2 gap-6">
+                <div className="rounded-2xl bg-[#111318] border border-white/[0.08] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-white/[0.07] font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                    G‘azna fondlari
+                  </div>
+                  <div className="divide-y divide-white/[0.05]">
+                    {treasury.pools.map((p) => (
+                      <div key={p.code} className="px-5 py-3 flex items-center justify-between gap-4">
+                        <div>
+                          <div className="text-sm font-semibold text-[#F5F2EB]">{p.label}</div>
+                          <div className="font-mono text-[11px] text-[#6E7382]">{p.code}</div>
+                        </div>
+                        <div className={`font-mono text-sm font-bold tabular-nums ${p.balance >= 0 ? 'text-[#4ADE80]' : 'text-[#F87171]'}`}>
+                          {p.balance >= 0 ? `+${p.balance.toLocaleString()}` : p.balance.toLocaleString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#111318] border border-white/[0.08] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-white/[0.07] font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                    So‘nggi tekshiruvlar
+                  </div>
+                  {treasury.snapshots.length === 0 ? (
+                    <div className="p-5 text-sm text-[#6E7382]">Hozircha snapshot olinmagan.</div>
+                  ) : (
+                    <div className="divide-y divide-white/[0.05]">
+                      {treasury.snapshots.map((sn) => (
+                        <div key={sn.id} className="px-5 py-3 flex items-center justify-between gap-4 text-xs font-mono">
+                          <div>
+                            <div className="text-[#F5F2EB] font-semibold">
+                              {sn.total_user_spendable.toLocaleString()} YADRO ({sn.wallet_count} hamyon)
+                            </div>
+                            <div className="text-[#6E7382]">{new Date(sn.created_at).toLocaleString()}</div>
+                          </div>
+                          <span className={sn.bucket_sum_mismatch === 0 ? 'text-[#4ADE80]' : 'text-[#F87171]'}>
+                            Farq: {sn.bucket_sum_mismatch}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 

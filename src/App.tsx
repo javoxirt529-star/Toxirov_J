@@ -8,7 +8,7 @@ import {
   clearDemoWelcomePending,
   isOwnerEmail
 } from './lib/demoStore';
-import { fetchWallet, type Wallet } from './lib/wallet';
+import { claimWelcomeBonus, fetchWallet, type Wallet } from './lib/wallet';
 import { syncPending } from './lib/offline';
 import { isOnboardingSeen, markOnboardingSeen } from './lib/settings';
 import { playBonusClaim } from './lib/sound';
@@ -123,9 +123,16 @@ export default function App() {
         setUserEmail(email);
         setWallet(wal);
         const bonusKey = `pl_welcome_seen_${uid}`;
-        if (!localStorage.getItem(bonusKey)) {
-          localStorage.setItem(bonusKey, '1');
-          setShowWelcomeBonus(true);
+        if (!wal?.welcome_bonus_claimed && !localStorage.getItem(bonusKey)) {
+          const bonusRes = await claimWelcomeBonus();
+          if (bonusRes?.awarded) {
+            localStorage.setItem(bonusKey, '1');
+            const refreshedWallet = await fetchWallet(uid);
+            setWallet(refreshedWallet ?? wal);
+            setShowWelcomeBonus(true);
+          } else if (bonusRes) {
+            localStorage.setItem(bonusKey, '1');
+          }
         }
       }
     } finally {

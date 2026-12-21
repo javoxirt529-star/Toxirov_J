@@ -262,3 +262,110 @@ export async function adminUpsertItem(payload: {
   if (error) throw new Error(error.message);
   return payload.id;
 }
+
+export interface TreasuryPool {
+  code: string;
+  label: string;
+  balance: number;
+  updated_at: string;
+}
+
+export interface TreasurySnapshot {
+  id: number;
+  wallet_count: number;
+  total_user_spendable: number;
+  total_user_locked: number;
+  total_earned_bucket: number;
+  total_purchased_bucket: number;
+  total_bonus_bucket: number;
+  total_refundable_bucket: number;
+  bucket_sum_mismatch: number;
+  ledger_net_sum: number;
+  wallet_ledger_drift: number;
+  minted_today: number;
+  spent_today: number;
+  created_at: string;
+}
+
+export interface TreasurySummary {
+  live: {
+    wallet_count: number;
+    total_spendable: number;
+    total_locked: number;
+    earned_balance: number;
+    purchased_balance: number;
+    bonus_balance: number;
+    refundable_balance: number;
+    lifetime_spent: number;
+    minted_today: number;
+    spent_today: number;
+    bucket_sum_mismatch: number;
+    ledger_net_sum: number;
+  };
+  pools: TreasuryPool[];
+  snapshots: TreasurySnapshot[];
+}
+
+export async function fetchTreasurySummary(): Promise<TreasurySummary> {
+  if (!configured) {
+    const s = loadDemoState();
+    const earned = s.earnedBalance;
+    const bonus = s.bonusBalance;
+    const purchased = s.purchasedBalance;
+    const refundable = s.refundableBalance;
+    const locked = s.lockedBalance;
+    const spendable = earned + bonus + purchased + refundable;
+    const ledgerNet = s.ledger.reduce((acc, row) => acc + row.delta, 0);
+    return {
+      live: {
+        wallet_count: 1,
+        total_spendable: spendable,
+        total_locked: locked,
+        earned_balance: earned,
+        purchased_balance: purchased,
+        bonus_balance: bonus,
+        refundable_balance: refundable,
+        lifetime_spent: s.lifetimeSpent,
+        minted_today: s.ledger.filter((r) => r.delta > 0).reduce((a, r) => a + r.delta, 0),
+        spent_today: s.ledger.filter((r) => r.delta < 0).reduce((a, r) => a + Math.abs(r.delta), 0),
+        bucket_sum_mismatch: s.balance - spendable,
+        ledger_net_sum: ledgerNet
+      },
+      pools: [
+        { code: 'reward_pool', label: 'O‘yin mukofotlari fondi', balance: -earned, updated_at: new Date().toISOString() },
+        { code: 'bonus_pool', label: 'Bonus va xush kelibsiz fondi', balance: -bonus, updated_at: new Date().toISOString() },
+        { code: 'sales_sink', label: 'Do‘kon va Battle Pass tushumi', balance: s.lifetimeSpent, updated_at: new Date().toISOString() },
+        { code: 'escrow_pool', label: 'Muzlatilgan duel garovlari', balance: locked, updated_at: new Date().toISOString() }
+      ],
+      snapshots: []
+    };
+  }
+  const { data, error } = await supabase.rpc('admin_treasury_summary');
+  if (error) throw new Error(error.message);
+  return data as TreasurySummary;
+}
+
+export async function takeTreasurySnapshot(): Promise<TreasurySnapshot> {
+  if (!configured) {
+    const summary = await fetchTreasurySummary();
+    return {
+      id: Date.now(),
+      wallet_count: summary.live.wallet_count,
+      total_user_spendable: summary.live.total_spendable,
+      total_user_locked: summary.live.total_locked,
+      total_earned_bucket: summary.live.earned_balance,
+      total_purchased_bucket: summary.live.purchased_balance,
+      total_bonus_bucket: summary.live.bonus_balance,
+      total_refundable_bucket: summary.live.refundable_balance,
+      bucket_sum_mismatch: summary.live.bucket_sum_mismatch,
+      ledger_net_sum: summary.live.ledger_net_sum,
+      wallet_ledger_drift: summary.live.total_spendable - summary.live.ledger_net_sum,
+      minted_today: summary.live.minted_today,
+      spent_today: summary.live.spent_today,
+      created_at: new Date().toISOString()
+    };
+  }
+  const { data, error } = await supabase.rpc('admin_take_treasury_snapshot');
+  if (error) throw new Error(error.message);
+  return data as TreasurySnapshot;
+}

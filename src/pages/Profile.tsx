@@ -211,6 +211,34 @@ export function Profile({ profile, wallet, refresh, onSignOut }: Props) {
                 {(wallet?.balance ?? 0).toLocaleString()}
               </span>
             </div>
+            {wallet && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-white/[0.07] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] bg-[#0D0E12]/60">
+                <div className="px-4 py-3">
+                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">Ishlab topilgan</div>
+                  <div className="font-mono text-sm font-bold text-[#4ADE80] tabular-nums mt-0.5">
+                    {(wallet.earned_balance ?? wallet.balance ?? 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className="px-4 py-3">
+                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">Bonus</div>
+                  <div className="font-mono text-sm font-bold text-[#FDE047] tabular-nums mt-0.5">
+                    {(wallet.bonus_balance ?? 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className="px-4 py-3">
+                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">Xarid qilingan</div>
+                  <div className="font-mono text-sm font-bold text-[#60A5FA] tabular-nums mt-0.5">
+                    {(wallet.purchased_balance ?? 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className="px-4 py-3">
+                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">Muzlatilgan</div>
+                  <div className="font-mono text-sm font-bold text-[#9398A6] tabular-nums mt-0.5">
+                    {(wallet.locked_balance ?? 0).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+            )}
             {ledger.length === 0 ? (
               <div className="p-6 text-sm text-[#6E7382]">Hozircha tranzaksiyalar yo‘q.</div>
             ) : (
