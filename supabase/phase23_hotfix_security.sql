@@ -409,8 +409,7 @@ grant execute on function public.purchase_item(integer) to authenticated;
 -- =====================================================================
 -- 9. LOCK DOWN & FIX BATTLE PASS (no client XP spoof, no free premium, no infinite claims)
 -- =====================================================================
--- REVOKE direct client calls to add_battle_pass_xp immediately!
-revoke execute on function public.add_battle_pass_xp(integer) from public, anon, authenticated;
+-- (Legacy add_battle_pass_xp is recreated and revoked from clients right below)
 
 create or replace function public.add_battle_pass_xp_for_user(p_user_id uuid, p_xp_gain integer)
 returns jsonb

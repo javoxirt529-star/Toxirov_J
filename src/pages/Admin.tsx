@@ -5,6 +5,7 @@ import {
   Camera,
   CheckCircle2,
   Coins,
+  CreditCard,
   Plus,
   Search,
   Shield,
@@ -23,14 +24,23 @@ import {
   adminUpdateUser,
   adminUpsertItem,
   fetchAdminLog,
+  fetchPaymentsSummary,
   fetchTreasurySummary,
   takeTreasurySnapshot,
+  toggleYadroPackage,
   type AdminLogEntry,
   type AdminSkinItem,
   type AdminUser,
   type DashboardStats,
+  type PaymentsSummary,
   type TreasurySummary
 } from '../lib/admin';
+import {
+  PAYMENT_PROVIDER_LABELS,
+  PAYMENT_STATUS_LABELS,
+  formatMinorMoney,
+  totalPackageYadro
+} from '../lib/payments';
 import { SkeletonPreview } from '../components/SkeletonPreview';
 import { RARITIES, RARITY_COLORS, type SkinConfig } from '../lib/shop';
 import { useToast } from '../components/Toast';
@@ -70,10 +80,12 @@ function hexToRgba(hex: string, alpha = 0.72): string {
 
 export function Admin() {
   const toast = useToast();
-  const [tab, setTab] = useState<'overview' | 'treasury' | 'users' | 'skins' | 'log'>('overview');
+  const [tab, setTab] = useState<'overview' | 'treasury' | 'payments' | 'users' | 'skins' | 'log'>('overview');
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [treasury, setTreasury] = useState<TreasurySummary | null>(null);
   const [treasuryError, setTreasuryError] = useState<string | null>(null);
+  const [payments, setPayments] = useState<PaymentsSummary | null>(null);
+  const [paymentsError, setPaymentsError] = useState<string | null>(null);
   const [takingSnapshot, setTakingSnapshot] = useState(false);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [skins, setSkins] = useState<AdminSkinItem[]>([]);
@@ -112,8 +124,32 @@ export function Admin() {
       } catch (te) {
         setTreasuryError((te as Error).message || 'G‘azna jadvali hali Supabase’da yoqilmagan');
       }
+      try {
+        const pm = await fetchPaymentsSummary();
+        setPayments(pm);
+        setPaymentsError(null);
+      } catch (pe) {
+        setPaymentsError((pe as Error).message || 'To‘lov jadvali hali Supabase’da yoqilmagan');
+      }
     } catch (e) {
       toast((e as Error).message || 'Admin ma’lumotlari yuklanmadi', 'error');
+    }
+  }
+
+  async function handleTogglePackage(id: string, nextActive: boolean) {
+    try {
+      await toggleYadroPackage(id, nextActive);
+      setPayments((prev) =>
+        prev
+          ? {
+              ...prev,
+              packages: prev.packages.map((p) => (p.id === id ? { ...p, active: nextActive } : p))
+            }
+          : prev
+      );
+      toast(nextActive ? 'Paket yoqildi' : 'Paket yashirildi', 'success');
+    } catch (e) {
+      toast((e as Error).message || 'Paket holati o‘zgarmadi', 'error');
     }
   }
 
@@ -263,6 +299,7 @@ export function Admin() {
           {([
             { id: 'overview', label: 'Umumiy' },
             { id: 'treasury', label: 'G‘azna' },
+            { id: 'payments', label: 'To‘lovlar' },
             { id: 'users', label: 'Foydalanuvchilar' },
             { id: 'skins', label: `Skinlar (${skins.length})` },
             { id: 'log', label: 'Jurnal' }
@@ -413,6 +450,127 @@ export function Admin() {
                           <span className={sn.bucket_sum_mismatch === 0 ? 'text-[#4ADE80]' : 'text-[#F87171]'}>
                             Farq: {sn.bucket_sum_mismatch}
                           </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'payments' && (
+        <div className="space-y-6">
+          <div className="rounded-xl bg-[#111318] border border-white/[0.08] px-4 py-3 flex items-center gap-3 text-sm text-[#C4C8D4]">
+            <CreditCard className="w-4 h-4 text-[#EAB308] shrink-0" />
+            <span>
+              Haqiqiy to‘lov tizimlari (Payme, Click, Uzum Pay, Stripe) hali ulanmagan — barcha tushumlar faqat server orqali tasdiqlangan buyurtmalardan hisoblanadi.
+            </span>
+          </div>
+
+          {paymentsError && (
+            <div className="rounded-xl bg-[#EAB308]/10 border border-[#EAB308]/35 px-4 py-3 text-sm text-[#FDE047]">
+              Supabase bazangizda <code className="font-mono">phase25_payment_ledger.sql</code> ishga tushirilgandan keyin jonli to‘lovlar jadvali ishlaydi. ({paymentsError})
+            </div>
+          )}
+
+          {payments && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+                  <div className="text-xs font-mono text-[#9398A6] uppercase">Tasdiqlangan tushum (UZS)</div>
+                  <div className="font-display text-4xl font-extrabold text-[#4ADE80] tabular-nums mt-2">
+                    {formatMinorMoney(payments.revenue.uzs_minor, 'UZS')}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+                  <div className="text-xs font-mono text-[#9398A6] uppercase">Tasdiqlangan tushum (USD)</div>
+                  <div className="font-display text-4xl font-extrabold text-[#60A5FA] tabular-nums mt-2">
+                    {formatMinorMoney(payments.revenue.usd_minor, 'USD')}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+                  <div className="text-xs font-mono text-[#9398A6] uppercase">Tasdiqlangan tushum (EUR)</div>
+                  <div className="font-display text-4xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
+                    {formatMinorMoney(payments.revenue.eur_minor, 'EUR')}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+                  <div className="text-xs font-mono text-[#9398A6] uppercase">Buyurtmalar</div>
+                  <div className="font-display text-4xl font-extrabold text-[#EAB308] tabular-nums mt-2">
+                    {payments.counts.paid} <span className="text-xl text-[#6E7382]">/ {payments.counts.total}</span>
+                  </div>
+                  <div className="text-[11px] font-mono text-[#6E7382] mt-1">
+                    Kutilmoqda: {payments.counts.pending} · Qaytarilgan: {payments.counts.refunded}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid lg:grid-cols-2 gap-6">
+                <div className="rounded-2xl bg-[#111318] border border-white/[0.08] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-white/[0.07] font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                    YADRO paketlari ({payments.packages.length})
+                  </div>
+                  <div className="divide-y divide-white/[0.05]">
+                    {payments.packages.map((pkg) => (
+                      <div key={pkg.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-[#F5F2EB]">
+                            {pkg.title}{' '}
+                            <span className="font-mono text-xs text-[#EAB308]">
+                              ({totalPackageYadro(pkg).toLocaleString()} YADRO)
+                            </span>
+                          </div>
+                          <div className="font-mono text-[11px] text-[#9398A6] mt-0.5 tabular-nums">
+                            {formatMinorMoney(pkg.price_uzs_tiyin, 'UZS')} · {formatMinorMoney(pkg.price_usd_cents, 'USD')} · {formatMinorMoney(pkg.price_eur_cents, 'EUR')}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePackage(pkg.id, !pkg.active)}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-colors shrink-0 ${
+                            pkg.active
+                              ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#4ADE80]'
+                              : 'border-white/12 text-[#9398A6]'
+                          }`}
+                        >
+                          {pkg.active ? 'FAOL' : 'YASHIRIN'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#111318] border border-white/[0.08] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-white/[0.07] font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                    So‘nggi buyurtmalar
+                  </div>
+                  {payments.orders.length === 0 ? (
+                    <div className="p-5 text-sm text-[#6E7382]">
+                      Hozircha tasdiqlangan to‘lov buyurtmalari yo‘q.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-white/[0.05]">
+                      {payments.orders.map((ord) => (
+                        <div key={ord.id} className="px-5 py-3 flex items-center justify-between gap-4 text-xs font-mono">
+                          <div>
+                            <div className="text-[#F5F2EB] font-semibold">
+                              {PAYMENT_PROVIDER_LABELS[ord.provider] ?? ord.provider} · {ord.package_id}
+                            </div>
+                            <div className="text-[#6E7382]">
+                              {PAYMENT_STATUS_LABELS[ord.status] ?? ord.status} · {new Date(ord.created_at).toLocaleString()}
+                            </div>
+                          </div>
+                          <div className="text-right tabular-nums">
+                            <div className="text-[#4ADE80] font-bold">
+                              {formatMinorMoney(ord.amount_minor, ord.currency)}
+                            </div>
+                            <div className="text-[#9398A6]">
+                              +{ord.yadro_amount + ord.bonus_yadro} YADRO
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>

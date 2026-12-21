@@ -154,6 +154,9 @@ export async function adminAdjustCurrency(
     p_note: note
   });
   if (error) throw new Error(error.message);
+  if (data && typeof data === 'object' && 'balance' in data) {
+    return Number((data as { balance: number }).balance ?? 0);
+  }
   return Number(data ?? 0);
 }
 
@@ -368,4 +371,45 @@ export async function takeTreasurySnapshot(): Promise<TreasurySnapshot> {
   const { data, error } = await supabase.rpc('admin_take_treasury_snapshot');
   if (error) throw new Error(error.message);
   return data as TreasurySnapshot;
+}
+
+export interface PaymentsSummary {
+  revenue: {
+    uzs_minor: number;
+    usd_minor: number;
+    eur_minor: number;
+  };
+  counts: {
+    total: number;
+    paid: number;
+    pending: number;
+    refunded: number;
+    failed: number;
+  };
+  packages: import('./payments').YadroPackage[];
+  orders: import('./payments').PaymentOrderRow[];
+}
+
+export async function fetchPaymentsSummary(): Promise<PaymentsSummary> {
+  if (!configured) {
+    const { DEFAULT_YADRO_PACKAGES } = await import('./payments');
+    return {
+      revenue: { uzs_minor: 0, usd_minor: 0, eur_minor: 0 },
+      counts: { total: 0, paid: 0, pending: 0, refunded: 0, failed: 0 },
+      packages: DEFAULT_YADRO_PACKAGES,
+      orders: []
+    };
+  }
+  const { data, error } = await supabase.rpc('admin_payments_summary');
+  if (error) throw new Error(error.message);
+  return data as PaymentsSummary;
+}
+
+export async function toggleYadroPackage(id: string, active: boolean): Promise<void> {
+  if (!configured) return;
+  const { error } = await supabase.rpc('admin_toggle_yadro_package', {
+    p_id: id,
+    p_active: active
+  });
+  if (error) throw new Error(error.message);
 }

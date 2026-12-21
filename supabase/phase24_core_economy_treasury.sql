@@ -279,8 +279,8 @@ revoke execute on function public.apply_wallet_debit_internal(uuid, bigint, text
 --    (keeps exact phase23 signature & daily cap invariants)
 -- =====================================================================
 create or replace function public.award_currency(
-  p_user_id uuid,
-  p_amount integer,
+  p_user uuid,
+  p_delta integer,
   p_reason text,
   p_ref_id text default null
 )
@@ -297,7 +297,7 @@ declare
   v_cls record;
   v_new_balance bigint;
 begin
-  if p_user_id is null or p_amount is null or p_amount <= 0 then
+  if p_user is null or p_delta is null or p_delta <= 0 then
     return false;
   end if;
 
@@ -307,28 +307,28 @@ begin
 
     select coalesce(sum(delta), 0)::integer into v_today_earned
       from public.wallet_ledger
-     where user_id = p_user_id
+     where user_id = p_user
        and delta > 0
        and reason in ('boss', 'boss_win', 'duel', 'duel_win')
        and created_at >= v_today_start;
 
-    if v_today_earned + p_amount > v_cap then
+    if v_today_earned + p_delta > v_cap then
       return false;
     end if;
   end if;
 
   insert into public.wallets (user_id, updated_at)
-  values (p_user_id, now())
+  values (p_user, now())
   on conflict (user_id) do nothing;
 
-  perform 1 from public.wallets where user_id = p_user_id for update;
+  perform 1 from public.wallets where user_id = p_user for update;
 
   select * into v_cls from public.classify_yadro_reason(p_reason);
 
   insert into public.wallet_ledger (
     user_id, delta, reason, ref_id, bucket, treasury_account
   ) values (
-    p_user_id, p_amount, p_reason, p_ref_id, v_cls.bucket, v_cls.treasury_account
+    p_user, p_delta, p_reason, p_ref_id, v_cls.bucket, v_cls.treasury_account
   )
   on conflict (user_id, reason, ref_id) where ref_id is not null do nothing
   returning true into v_inserted;
@@ -338,25 +338,25 @@ begin
   end if;
 
   update public.wallets
-     set balance = balance + p_amount,
-         earned_balance = earned_balance + case when v_cls.bucket = 'earned' then p_amount else 0 end,
-         bonus_balance = bonus_balance + case when v_cls.bucket = 'bonus' then p_amount else 0 end,
-         purchased_balance = purchased_balance + case when v_cls.bucket = 'purchased' then p_amount else 0 end,
-         refundable_balance = refundable_balance + case when v_cls.bucket = 'refundable' then p_amount else 0 end,
-         total_earned = total_earned + p_amount,
+     set balance = balance + p_delta,
+         earned_balance = earned_balance + case when v_cls.bucket = 'earned' then p_delta else 0 end,
+         bonus_balance = bonus_balance + case when v_cls.bucket = 'bonus' then p_delta else 0 end,
+         purchased_balance = purchased_balance + case when v_cls.bucket = 'purchased' then p_delta else 0 end,
+         refundable_balance = refundable_balance + case when v_cls.bucket = 'refundable' then p_delta else 0 end,
+         total_earned = total_earned + p_delta,
          updated_at = now()
-   where user_id = p_user_id
+   where user_id = p_user
    returning balance into v_new_balance;
 
   update public.wallet_ledger
      set balance_after = v_new_balance
-   where user_id = p_user_id
+   where user_id = p_user
      and reason = p_reason
      and ref_id is not distinct from p_ref_id
      and balance_after is null;
 
   -- Treasury pool decreases when minting rewards/bonuses into circulation
-  perform public.record_treasury_flow(v_cls.treasury_account, -p_amount);
+  perform public.record_treasury_flow(v_cls.treasury_account, -p_delta);
   return true;
 end;
 $$;
@@ -371,7 +371,7 @@ create or replace function public.admin_adjust_currency(
   p_amount integer,
   p_note text default ''
 )
-returns bigint
+returns jsonb
 language plpgsql
 security definer
 set search_path = public, auth
@@ -382,15 +382,11 @@ declare
   v_delta bigint;
   v_new_balance bigint;
 begin
-  if not public.is_caller_admin() then
-    raise exception 'forbidden';
-  end if;
-  if not exists (select 1 from public.profiles where id = p_user_id) then
-    raise exception 'user_not_found';
-  end if;
-  if p_amount is null or p_amount < 0 or p_amount > 10000000 then
-    raise exception 'invalid_amount';
-  end if;
+  if v_admin is null then raise exception 'no_auth'; end if;
+  if not public.is_caller_admin() then raise exception 'not_admin'; end if;
+  if p_mode not in ('add', 'subtract', 'set') then raise exception 'bad_mode'; end if;
+  if p_amount is null or p_amount < 0 or p_amount > 10000000 then raise exception 'bad_amount'; end if;
+  if not exists (select 1 from public.profiles where id = p_user_id) then raise exception 'no_user'; end if;
 
   insert into public.wallets (user_id, updated_at)
   values (p_user_id, now())
@@ -413,22 +409,22 @@ begin
     end if;
     v_delta := -p_amount;
     v_new_balance := public.apply_wallet_debit_internal(
-      p_user_id, p_amount, 'admin_adjust', null, nullif(p_note, ''),
+      p_user_id, p_amount, 'admin_adjust', null, left(coalesce(p_note, ''), 200),
       jsonb_build_object('admin_id', v_admin)
     );
-    insert into public.admin_log (admin_id, action, details)
-    values (v_admin, 'adjust_currency', format('%s (%s %s) %s', p_user_id, p_mode, p_amount, coalesce(p_note, '')));
-    return v_new_balance;
-  elsif p_mode = 'set' then
+    insert into public.admin_log (admin_id, action, target_user_id, details)
+    values (v_admin, 'adjust_currency', p_user_id, format('%s %s (%s)', p_mode, p_amount, left(coalesce(p_note, ''), 120)));
+    return jsonb_build_object('ok', true, 'balance', v_new_balance);
+  else
     v_delta := p_amount - v_wallet.balance;
     if v_delta < 0 then
       v_new_balance := public.apply_wallet_debit_internal(
-        p_user_id, abs(v_delta), 'admin_adjust', null, nullif(p_note, ''),
+        p_user_id, abs(v_delta), 'admin_adjust', null, left(coalesce(p_note, ''), 200),
         jsonb_build_object('admin_id', v_admin, 'mode', 'set')
       );
-      insert into public.admin_log (admin_id, action, details)
-      values (v_admin, 'adjust_currency', format('%s (%s %s) %s', p_user_id, p_mode, p_amount, coalesce(p_note, '')));
-      return v_new_balance;
+      insert into public.admin_log (admin_id, action, target_user_id, details)
+      values (v_admin, 'adjust_currency', p_user_id, format('%s %s (%s)', p_mode, p_amount, left(coalesce(p_note, ''), 120)));
+      return jsonb_build_object('ok', true, 'balance', v_new_balance);
     end if;
     v_new_balance := p_amount;
     update public.wallets
@@ -437,23 +433,21 @@ begin
            total_earned = total_earned + v_delta,
            updated_at = now()
      where user_id = p_user_id;
-  else
-    raise exception 'invalid_mode';
   end if;
 
   if v_delta <> 0 then
     insert into public.wallet_ledger (
       user_id, delta, reason, note, admin_id, bucket, balance_after, treasury_account
     ) values (
-      p_user_id, v_delta, 'admin_adjust', nullif(p_note, ''), v_admin, 'bonus', v_new_balance, 'admin_mint'
+      p_user_id, v_delta, 'admin_adjust', left(coalesce(p_note, ''), 200), v_admin, 'bonus', v_new_balance, 'admin_mint'
     );
     perform public.record_treasury_flow('admin_mint', -v_delta);
   end if;
 
-  insert into public.admin_log (admin_id, action, details)
-  values (v_admin, 'adjust_currency', format('%s (%s %s) %s', p_user_id, p_mode, p_amount, coalesce(p_note, '')));
+  insert into public.admin_log (admin_id, action, target_user_id, details)
+  values (v_admin, 'adjust_currency', p_user_id, format('%s %s (%s)', p_mode, p_amount, left(coalesce(p_note, ''), 120)));
 
-  return v_new_balance;
+  return jsonb_build_object('ok', true, 'balance', v_new_balance);
 end;
 $$;
 revoke execute on function public.admin_adjust_currency(uuid, text, integer, text) from public, anon;

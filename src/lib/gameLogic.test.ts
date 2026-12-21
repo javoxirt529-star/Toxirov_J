@@ -23,6 +23,13 @@ import {
   computeReconciliation,
   computeSpendableTotal
 } from './economy.ts';
+import {
+  DEFAULT_YADRO_PACKAGES,
+  canTransitionOrderStatus,
+  formatMinorMoney,
+  getPackagePriceMinor,
+  totalPackageYadro
+} from './payments.ts';
 
 describe('Pushup Legends level math', () => {
   it('computes progressive XP thresholds monotonically', () => {
@@ -150,5 +157,27 @@ describe('Pushup Legends core economy buckets', () => {
     assert.equal(rec.healthy, true);
     assert.equal(rec.bucketSumMismatch, 0);
     assert.equal(rec.walletLedgerDrift, 0);
+  });
+});
+
+describe('Pushup Legends payment ledger helpers', () => {
+  it('formats UZS, USD, and EUR minor units accurately without float drift', () => {
+    assert.equal(formatMinorMoney(1200000, 'UZS'), '12 000 UZS');
+    assert.equal(formatMinorMoney(449, 'USD'), '$4.49');
+    assert.equal(formatMinorMoney(-2099, 'EUR'), '-€20.99');
+  });
+
+  it('computes package totals and enforces strict order status transitions', () => {
+    const starter = DEFAULT_YADRO_PACKAGES[0];
+    const legend = DEFAULT_YADRO_PACKAGES[3];
+    assert.equal(getPackagePriceMinor(starter, 'UZS'), 1200000);
+    assert.equal(totalPackageYadro(legend), 3600);
+
+    assert.equal(canTransitionOrderStatus('pending', 'paid'), true);
+    assert.equal(canTransitionOrderStatus('pending', 'failed'), true);
+    assert.equal(canTransitionOrderStatus('paid', 'refunded'), true);
+    assert.equal(canTransitionOrderStatus('paid', 'paid'), false);
+    assert.equal(canTransitionOrderStatus('refunded', 'paid'), false);
+    assert.equal(canTransitionOrderStatus('failed', 'paid'), false);
   });
 });
