@@ -257,17 +257,17 @@ export function Auth({ onDemoStart }: Props) {
             <span className="text-[#FF5C1A]">Afsonaga aylan.</span>
           </h1>
           <p className="text-sm sm:text-base text-[#C4C8D4] mt-4 max-w-md leading-relaxed">
-            AI kamera orqali har bir push-up ni aniq hisoblang. 5 ta ulkan xarita, 50 ta noyob boss, 100 daraja va 500 darajali Battle Pass.
+            AI kamera orqali har bir push-up ni aniq hisoblang. 10 ta ulkan xarita, 100 ta noyob boss, 100 daraja va 500 darajali Battle Pass.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-mono text-[#9398A6]">
-            <span>5 Xarita</span>
+            <span>10 Xarita</span>
             <span className="text-white/20">·</span>
-            <span>50 Boss</span>
+            <span>100 Boss</span>
             <span className="text-white/20">·</span>
             <span>100 Daraja</span>
             <span className="text-white/20">·</span>
-            <span className="text-[#FDE047] font-bold">+100 YADRO Bonus</span>
+            <span className="text-[#FDE047] font-bold">+25 YADRO Bonus</span>
           </div>
         </div>
       </div>
@@ -282,14 +282,14 @@ export function Auth({ onDemoStart }: Props) {
                 Emailingizni kiriting — har bir akkauntning o‘z progressi, skinlari va xarita bosqichlari saqlanadi.
               </p>
 
-              {/* +100 YADRO First-Time Welcome Bonus Banner */}
+              {/* +25 YADRO First-Time Welcome Bonus Banner */}
               <div className="mb-5 flex items-center gap-3 p-3.5 rounded-xl bg-[#1A160D] border border-[#EAB308]/40">
                 <div className="w-10 h-10 shrink-0 rounded-lg bg-[#EAB308]/15 flex items-center justify-center text-[#FDE047] font-display text-lg font-extrabold">
-                  +100
+                  +25
                 </div>
                 <div className="text-xs leading-snug">
                   <div className="font-bold text-[#FDE047]">Birinchi kirish bonusi</div>
-                  <div className="text-[#C4C8D4]">Yangi email bilan kirganda darhol <b className="text-[#F5F2EB]">100 YADRO</b> olasiz!</div>
+                  <div className="text-[#C4C8D4]">Yangi email bilan kirganda darhol <b className="text-[#F5F2EB]">25 YADRO</b> olasiz!</div>
                 </div>
               </div>
 
@@ -333,14 +333,14 @@ export function Auth({ onDemoStart }: Props) {
                 className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-xl bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] font-display text-2xl font-extrabold uppercase tracking-wide transition-all cursor-pointer"
               >
                 <Swords className="w-5 h-5" />
-                Kirish va +100 YADRO olish
+                Kirish va +25 YADRO olish
                 <ArrowRight className="w-5 h-5" />
               </button>
 
               <div className="mt-6 p-3.5 rounded-xl bg-[#111318] border border-white/[0.07] text-[11px] text-[#9398A6] flex items-start gap-2.5">
                 <Shield className="w-4 h-4 text-[#FF5C1A] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  Har bir email uchun alohida hisob yaratiladi va <b className="text-[#F5F2EB]">100 YADRO</b> bonus bir marta beriladi.
+                  Har bir email uchun alohida hisob yaratiladi va <b className="text-[#F5F2EB]">25 YADRO</b> bonus bir marta beriladi.
                 </p>
               </div>
 

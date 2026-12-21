@@ -11,6 +11,7 @@ export interface Wallet {
   bonus_balance?: number;
   locked_balance?: number;
   refundable_balance?: number;
+  coins_balance?: number;
   lifetime_spent?: number;
   welcome_bonus_claimed?: boolean;
   updated_at?: string;
@@ -41,6 +42,11 @@ export const REASON_LABELS: Record<string, string> = {
   duel_refund: 'Duel garovi qaytarildi',
   shop: 'Do‘kon xaridi',
   purchase: 'Do‘kon xaridi',
+  drop_open: 'Sanduq ochildi',
+  drop_reward: 'Drop mukofoti',
+  vip_purchase: 'VIP xarid',
+  bundle_purchase: 'To‘plam xaridi',
+  product_purchase: 'Do‘kon mahsuloti',
   daily: 'Kunlik bonus',
   daily_login: '365-kunlik mukofot',
   welcome_bonus: 'Xush kelibsiz bonusi',
@@ -79,6 +85,7 @@ export async function fetchWallet(userId: string): Promise<Wallet | null> {
       bonus_balance: s.bonusBalance,
       locked_balance: s.lockedBalance,
       refundable_balance: s.refundableBalance,
+      coins_balance: s.coinsBalance ?? 0,
       lifetime_spent: s.lifetimeSpent,
       welcome_bonus_claimed: s.welcomeBonusAwarded,
       updated_at: new Date().toISOString()

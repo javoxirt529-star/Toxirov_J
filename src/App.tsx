@@ -287,7 +287,7 @@ export default function App() {
         </div>
       )}
 
-      {/* First-login +100 YADRO Welcome Bonus Modal */}
+      {/* First-login +25 YADRO Welcome Bonus Modal */}
       {showWelcomeBonus && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-2xl bg-[#111318] border border-[#EAB308]/45 p-7 text-center shadow-2xl">

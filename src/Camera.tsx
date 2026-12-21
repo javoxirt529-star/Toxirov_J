@@ -5,20 +5,17 @@ import { fetchEquippedSkin, DEFAULT_SKIN, type SkinConfig } from './lib/shop';
 import { playRep } from './lib/sound';
 import { getSoundEnabled, setSoundEnabled, getVibrationEnabled } from './lib/settings';
 import {
-  LS, RS, LE, RE, LW, RW, LH, RH, LK, RK, LA, RA,
+  LS, RS, LE, RE, LH, RH,
   drawSkeleton, createRenderState, emitRepBurst, detectPerf,
   type RenderState, type PerfLevel, type Landmark
 } from './lib/skinRender';
+import {
+  createPushupState,
+  processPushupFrame,
+  type PushupState
+} from './lib/pushupCounter';
 
-const MIN_VIS = 0.3;
-const DOWN_ANGLE = 100;
-const UP_ANGLE = 150;
-const STRAIGHT_ANGLE = 148;
-const MAX_BODY_TILT = 38;
-const MIN_SHOULDER_DROP = 0.035;
-const MIN_REP_MS = 550;
-const FRAME_GAP_MS = 66;
-const SMOOTH_FRAMES = 4;
+const FRAME_GAP_MS = 50;
 
 const MODEL_CDN_URL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
@@ -55,10 +52,7 @@ export function Camera({ onPushup }: CameraProps) {
   const rafRef = useRef<number>(0);
   const lastDetectRef = useRef<number>(0);
 
-  const phaseRef = useRef<'up' | 'down'>('up');
-  const upShoulderYRef = useRef<number | null>(null);
-  const lastRepRef = useRef<number>(0);
-  const angleBufRef = useRef<number[]>([]);
+  const pushupStateRef = useRef<PushupState>(createPushupState());
   const skinConfigRef = useRef<SkinConfig>(DEFAULT_SKIN);
   const renderStateRef = useRef<RenderState>(createRenderState());
   const perfRef = useRef<PerfLevel>(detectPerf());
@@ -78,6 +72,8 @@ export function Camera({ onPushup }: CameraProps) {
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [repCount, setRepCount] = useState<number>(0);
   const [liveAngle, setLiveAngle] = useState<number | null>(null);
+  const [depthPct, setDepthPct] = useState<number>(0);
+  const [livePhase, setLivePhase] = useState<'up' | 'down'>('up');
   const [soundOn, setSoundOn] = useState<boolean>(getSoundEnabled());
 
   const facingRef = useRef(facing);
@@ -270,7 +266,7 @@ export function Camera({ onPushup }: CameraProps) {
               now,
               perfRef.current
             );
-            if (pose) processPose(pose, now);
+            processPose(pose, now);
           } catch {
             // ignore transient frame error
           }
@@ -300,28 +296,9 @@ export function Camera({ onPushup }: CameraProps) {
     return () => cancelAnimationFrame(rafRef.current);
   }, [cameraActive]);
 
-  function angleAt(a: NormalizedLandmark, b: NormalizedLandmark, c: NormalizedLandmark): number {
-    const abx = a.x - b.x;
-    const aby = a.y - b.y;
-    const cbx = c.x - b.x;
-    const cby = c.y - b.y;
-    const dot = abx * cbx + aby * cby;
-    const mag = Math.hypot(abx, aby) * Math.hypot(cbx, cby);
-    if (mag < 1e-6) return 0;
-    return Math.acos(Math.min(1, Math.max(-1, dot / mag))) * (180 / Math.PI);
-  }
-
-  function vis(lm: NormalizedLandmark[] | undefined, idx: number): number {
-    return lm?.[idx]?.visibility ?? 0;
-  }
-
-  function bodyTilt(shoulder: NormalizedLandmark, hip: NormalizedLandmark): number {
-    return Math.atan2(Math.abs(hip.y - shoulder.y), Math.abs(hip.x - shoulder.x)) * (180 / Math.PI);
-  }
-
   function triggerRepFeedback(nx: number, ny: number, w: number) {
     setRepCount((c) => c + 1);
-    setStatus('To‘g‘ri! +1');
+    setStatus('Zo‘r! +1');
     playRep();
     emitRepBurst(renderStateRef.current, skinConfigRef.current, nx, ny, w, perfRef.current);
     if (getVibrationEnabled()) {
@@ -334,79 +311,14 @@ export function Camera({ onPushup }: CameraProps) {
     onPushupRef.current?.();
   }
 
-  function processPose(pose: NormalizedLandmark[], now: number) {
-    const leftVis = (vis(pose, LS) + vis(pose, LE) + vis(pose, LW)) / 3;
-    const rightVis = (vis(pose, RS) + vis(pose, RE) + vis(pose, RW)) / 3;
-    if (leftVis < MIN_VIS && rightVis < MIN_VIS) {
-      setStatus('Qo‘llar ko‘rinmayapti');
-      setLiveAngle(null);
-      return;
-    }
-    const useLeft = leftVis >= rightVis;
-    const sh = pose[useLeft ? LS : RS];
-    const el = pose[useLeft ? LE : RE];
-    const wr = pose[useLeft ? LW : RW];
-    if (!sh || !el || !wr || (sh.visibility ?? 0) < MIN_VIS || (el.visibility ?? 0) < MIN_VIS) {
-      setStatus('Qo‘llar aniq ko‘rinmayapti');
-      return;
-    }
-    const hipL = pose[LH];
-    const hipR = pose[RH];
-    const hip = (hipL?.visibility ?? 0) >= (hipR?.visibility ?? 0) ? hipL : hipR;
-    if (!hip || (hip.visibility ?? 0) < MIN_VIS) {
-      setStatus('Bel va tana to‘liq ko‘rinsin');
-      return;
-    }
-    const ankle = pose[useLeft ? LA : RA];
-    const knee = pose[useLeft ? LK : RK];
-
-    const raw = angleAt(sh, el, wr);
-    const buf = angleBufRef.current;
-    buf.push(raw);
-    if (buf.length > SMOOTH_FRAMES) buf.shift();
-    const angle = buf.reduce((s, v) => s + v, 0) / buf.length;
-    setLiveAngle(Math.round(angle));
-
-    if (bodyTilt(sh, hip) >= MAX_BODY_TILT) {
-      phaseRef.current = 'up';
-      upShoulderYRef.current = null;
-      angleBufRef.current = [];
-      setStatus('Push-up holatiga tushing');
-      return;
-    }
-
-    let straight = true;
-    if (ankle && knee && (ankle.visibility ?? 0) >= MIN_VIS) {
-      if (angleAt(sh, hip, ankle) < STRAIGHT_ANGLE) straight = false;
-    }
-
-    const shoulderY = sh.y;
-    if (phaseRef.current === 'up' && angle < DOWN_ANGLE) {
-      if (upShoulderYRef.current === null) upShoulderYRef.current = shoulderY;
-      if (shoulderY - (upShoulderYRef.current ?? shoulderY) >= MIN_SHOULDER_DROP) {
-        phaseRef.current = 'down';
-        setStatus('Yuqoriga ko‘tariling!');
-      } else {
-        setStatus('Yana biroz pastga tushing');
-      }
-      return;
-    }
-
-    if (phaseRef.current === 'down' && angle > UP_ANGLE) {
-      if (!straight) {
-        setStatus('Tana to‘g‘ri bo‘lsin');
-        return;
-      }
-      if (now - lastRepRef.current < MIN_REP_MS) {
-        setStatus('Biroz sekinroq');
-        phaseRef.current = 'up';
-        upShoulderYRef.current = shoulderY;
-        return;
-      }
-      phaseRef.current = 'up';
-      upShoulderYRef.current = shoulderY;
-      lastRepRef.current = now;
-      triggerRepFeedback(sh.x, sh.y, videoRef.current?.videoWidth || 640);
+  function processPose(pose: NormalizedLandmark[] | undefined, now: number) {
+    const res = processPushupFrame(pushupStateRef.current, pose, now);
+    setLiveAngle(res.angle);
+    setDepthPct(res.depthPct);
+    setLivePhase(res.phase);
+    setStatus(res.status);
+    if (res.repCounted && res.anchor) {
+      triggerRepFeedback(res.anchor.x, res.anchor.y, videoRef.current?.videoWidth || 640);
     }
   }
 
@@ -501,17 +413,32 @@ export function Camera({ onPushup }: CameraProps) {
           </div>
         </div>
 
-        {/* Live AI Angle Telemetry */}
+        {/* Live AI Angle & Depth Telemetry */}
         {cameraActive && (
-          <div className="absolute bottom-3 left-3 flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#09090B]/85 border border-white/10 font-mono text-[11px] tabular-nums">
-            <span className={modelReady ? 'text-[#4ADE80]' : 'text-[#FACC15]'}>
-              {modelReady ? 'AI FAOL' : modelLoading ? 'YUKLANMOQDA' : 'KUTILMOQDA'}
-            </span>
+          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-3 px-3 py-2 rounded-md bg-[#09090B]/85 border border-white/10 font-mono text-[11px] tabular-nums">
+            <div className="flex items-center gap-2 shrink-0">
+              <span className={modelReady ? 'text-[#4ADE80]' : 'text-[#FACC15]'}>
+                {modelReady ? 'AI FAOL' : modelLoading ? 'YUKLANMOQDA' : 'KUTILMOQDA'}
+              </span>
+              {liveAngle !== null && (
+                <>
+                  <span className="text-white/20">·</span>
+                  <span className="text-[#F5F2EB] font-bold">{liveAngle}°</span>
+                </>
+              )}
+            </div>
             {liveAngle !== null && (
-              <>
-                <span className="text-white/20">·</span>
-                <span className="text-[#F5F2EB] font-bold">{liveAngle}°</span>
-              </>
+              <div className="flex items-center gap-2 flex-1 max-w-[140px]">
+                <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-100 ${
+                      livePhase === 'down' || depthPct >= 95 ? 'bg-[#22C55E]' : 'bg-[#FF5C1A]'
+                    }`}
+                    style={{ width: `${depthPct}%` }}
+                  />
+                </div>
+                <span className="text-[10px] text-[#9398A6] w-8 text-right">{depthPct}%</span>
+              </div>
             )}
           </div>
         )}

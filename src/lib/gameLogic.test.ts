@@ -24,18 +24,34 @@ import {
   computeSpendableTotal
 } from './economy.ts';
 import {
+  DEFAULT_SHOP_PRODUCTS,
   DEFAULT_YADRO_PACKAGES,
+  SHOP_CATEGORIES,
   canTransitionOrderStatus,
+  computeDiscountedMinor,
   formatMinorMoney,
   getPackagePriceMinor,
+  isProductAvailable,
   totalPackageYadro
 } from './payments.ts';
+import {
+  DEFAULT_DROP_CONFIGS,
+  DROP_RARITY_ORDER,
+  computeRarityOdds,
+  pickDropReward
+} from './drops.ts';
 import {
   normalizeBattlePassRewards,
   normalizeDailyLoginStatus,
   normalizeDuelState
 } from './gameSync.ts';
 import { TRANSLATIONS } from '../i18n/translations.ts';
+import {
+  DEFAULT_PUSHUP_CONFIG,
+  createPushupState,
+  processPushupFrame,
+  type PosePoint
+} from './pushupCounter.ts';
 
 describe('Pushup Legends level math', () => {
   it('computes progressive XP thresholds monotonically', () => {
@@ -66,9 +82,9 @@ describe('Pushup Legends level math', () => {
     assert.equal(MAX_LEVEL, 100);
   });
 
-  it('exposes 5 realms of 10 bosses each with 10 unique artworks per realm', () => {
-    assert.equal(REALMS.length, 5);
-    assert.equal(BOSSES.length, 50);
+  it('exposes 10 realms of 10 bosses each with 10 unique artworks per realm', () => {
+    assert.equal(REALMS.length, 10);
+    assert.equal(BOSSES.length, 100);
     for (const realm of REALMS) {
       const list = getBossesInRealm(realm.id);
       assert.equal(list.length, 10, `Realm ${realm.id} must have 10 bosses`);
@@ -77,35 +93,37 @@ describe('Pushup Legends level math', () => {
     }
     const first = getBoss(1);
     const second = getBoss(13);
-    const finalBoss = getBoss(50);
+    const finalBoss = getBoss(100);
     assert.ok(first && second && finalBoss);
     assert.equal(isBossUnlocked(first, 1, []), true);
     assert.equal(isBossUnlocked(second, 1, []), false);
     assert.equal(isBossUnlocked(second, 1, [1]), true);
     assert.equal(isRealmUnlocked(REALMS[1], 5, []), false);
     assert.equal(isRealmUnlocked(REALMS[1], 5, [18]), true);
-    assert.equal(isRealmUnlocked(REALMS[1], 10, []), true);
-    assert.equal(isRealmUnlocked(REALMS[3], 40, []), false);
-    assert.equal(isRealmUnlocked(REALMS[3], 50, []), true);
-    assert.equal(isRealmUnlocked(REALMS[4], 70, []), false);
-    assert.equal(isRealmUnlocked(REALMS[4], 75, []), true);
+    assert.equal(isRealmUnlocked(REALMS[1], 8, []), true);
+    assert.equal(isRealmUnlocked(REALMS[3], 20, []), false);
+    assert.equal(isRealmUnlocked(REALMS[3], 25, []), true);
+    assert.equal(isRealmUnlocked(REALMS[4], 30, []), false);
+    assert.equal(isRealmUnlocked(REALMS[4], 35, []), true);
+    assert.equal(isRealmUnlocked(REALMS[9], 90, []), false);
+    assert.equal(isRealmUnlocked(REALMS[9], 92, []), true);
     assert.equal(isBossUnlocked(finalBoss, 99, []), false);
     assert.equal(isBossUnlocked(finalBoss, 100, []), true);
-    assert.equal(WELCOME_BONUS_YADRO, 100);
+    assert.equal(WELCOME_BONUS_YADRO, 25);
   });
 
   it('computes 365-day daily reward milestones and BP XP curve', () => {
     const d1 = getDailyRewardForDay(1);
     assert.equal(d1.isMilestone, false);
-    assert.ok(d1.amount >= 10);
+    assert.ok(d1.amount >= 2 && d1.amount <= 5);
 
     const d7 = getDailyRewardForDay(7);
     assert.equal(d7.isMilestone, true);
-    assert.equal(d7.amount, 100);
+    assert.equal(d7.amount, 25);
 
     const d365 = getDailyRewardForDay(365);
     assert.equal(d365.isMilestone, true);
-    assert.equal(d365.amount, 10000);
+    assert.equal(d365.amount, 1500);
 
     assert.equal(getBattlePassXpForLevel(1), 100);
     assert.equal(getBattlePassXpForLevel(12), 1200);
@@ -280,3 +298,183 @@ describe('Pushup Legends i18n completeness', () => {
     }
   });
 });
+
+describe('Pushup Legends Phase 27 shop & rarity drop system', () => {
+  it('covers all 7 shop categories and computes exact integer discounts without float drift', () => {
+    const present = new Set(DEFAULT_SHOP_PRODUCTS.map((p) => p.category));
+    for (const cat of SHOP_CATEGORIES) {
+      assert.ok(present.has(cat), `Missing shop category: ${cat}`);
+    }
+    assert.equal(computeDiscountedMinor(1000000, 0), 1000000);
+    assert.equal(computeDiscountedMinor(1000000, 15), 850000);
+    assert.equal(computeDiscountedMinor(999, 10), 899);
+    assert.equal(computeDiscountedMinor(0, 50), 0);
+
+    const expired = { ...DEFAULT_SHOP_PRODUCTS[0], available_until: new Date(Date.now() - 1000).toISOString() };
+    const future = { ...DEFAULT_SHOP_PRODUCTS[0], available_from: new Date(Date.now() + 60000).toISOString() };
+    assert.equal(isProductAvailable(DEFAULT_SHOP_PRODUCTS[0]), true);
+    assert.equal(isProductAvailable(expired), false);
+    assert.equal(isProductAvailable(future), false);
+  });
+
+  it('computes transparent rarity odds summing accurately to ~100% and handles empty tiers', () => {
+    for (const chest of DEFAULT_DROP_CONFIGS) {
+      const odds = computeRarityOdds(chest.rarity_weights, chest.rewards);
+      const sum = DROP_RARITY_ORDER.reduce((acc, tier) => acc + odds[tier], 0);
+      assert.ok(Math.abs(sum - 100) < 0.05, `${chest.id} odds sum should be ~100%, got ${sum}`);
+    }
+
+    const partialOdds = computeRarityOdds({ D: 50, C: 50, B: 0, A: 0, S: 0, SS: 0 }, [
+      { id: 1, drop_id: 'x', rarity: 'D', reward_type: 'coins', name: 'C', description: '', amount: 10, weight: 1, is_limited: false, active: true }
+    ]);
+    assert.equal(partialOdds.D, 100);
+    assert.equal(partialOdds.C, 0);
+  });
+
+  it('picks deterministic rewards across D..SS tiers cleanly', () => {
+    const elite = DEFAULT_DROP_CONFIGS[1];
+    const lowPick = pickDropReward(elite, 0.01, 0.01);
+    const highPick = pickDropReward(elite, 0.995, 0.5);
+    assert.equal(lowPick?.rarity, 'D');
+    assert.equal(highPick?.rarity, 'SS');
+  });
+});
+
+function makePushupPose(elbowDeg: number, shoulderY: number): PosePoint[] {
+  // Build a horizontal plank pose (left/right symmetric) with exact shoulder-elbow-wrist angle
+  const lm: PosePoint[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.95 }));
+  const rad = (elbowDeg * Math.PI) / 180;
+  const upperLen = 0.16;
+  const foreLen = 0.16;
+  // Shoulder -> Elbow points straight down-left at -135 deg? Even simpler:
+  // Put elbow at (0.3, shoulderY + upperLen), shoulder directly above elbow (angle 90 deg at elbow),
+  // and wrist offset by `elbowDeg` from shoulder vector.
+  const sx = 0.35;
+  const sy = shoulderY;
+  const ex = 0.35;
+  const ey = sy + upperLen;
+  // Vector from elbow to shoulder is (0, -1). Rotate by elbowDeg to get elbow->wrist.
+  const wx = ex + Math.sin(rad) * foreLen;
+  const wy = ey - Math.cos(rad) * foreLen;
+
+  // Shoulders (11, 12)
+  lm[11] = { x: sx, y: sy, visibility: 0.95 };
+  lm[12] = { x: sx, y: sy, visibility: 0.95 };
+  // Elbows (13, 14)
+  lm[13] = { x: ex, y: ey, visibility: 0.95 };
+  lm[14] = { x: ex, y: ey, visibility: 0.95 };
+  // Wrists (15, 16)
+  lm[15] = { x: wx, y: wy, visibility: 0.95 };
+  lm[16] = { x: wx, y: wy, visibility: 0.95 };
+  // Hips (23, 24) horizontally aligned with shoulder
+  lm[23] = { x: 0.62, y: sy + 0.02, visibility: 0.95 };
+  lm[24] = { x: 0.62, y: sy + 0.02, visibility: 0.95 };
+  // Ankles (27, 28) straight body line
+  lm[27] = { x: 0.88, y: sy + 0.04, visibility: 0.95 };
+  lm[28] = { x: 0.88, y: sy + 0.04, visibility: 0.95 };
+  return lm;
+}
+
+describe('Pushup Legends AI pushup counter', () => {
+  it('counts a valid full rep after 2-frame dwell at bottom and top with >= minRepMs', () => {
+    const state = createPushupState();
+    let t = 1000;
+    const step = (deg: number, sy: number, dt = 60) => {
+      t += dt;
+      return processPushupFrame(state, makePushupPose(deg, sy), t);
+    };
+
+    // Establish top baseline
+    step(168, 0.42);
+    step(168, 0.42);
+    assert.equal(state.phase, 'up');
+
+    // Go down (EMA smoothing + jump clamp takes a few frames)
+    let enteredDown = false;
+    for (let i = 0; i < 10; i++) {
+      const res = step(82, 0.56);
+      if (res.phase === 'down') enteredDown = true;
+    }
+    assert.equal(enteredDown, true);
+    assert.equal(state.repCount, 0);
+
+    // Come back up after enough elapsed time
+    let counted = 0;
+    for (let i = 0; i < 12; i++) {
+      const res = step(170, 0.42);
+      if (res.repCounted) counted += 1;
+    }
+    assert.equal(counted, 1);
+    assert.equal(state.repCount, 1);
+  });
+
+  it('rejects shallow reps that do not reach downAngle', () => {
+    const state = createPushupState();
+    let t = 1000;
+    for (let i = 0; i < 8; i++) {
+      processPushupFrame(state, makePushupPose(168, 0.42), (t += 60));
+    }
+    for (let i = 0; i < 12; i++) {
+      processPushupFrame(state, makePushupPose(125, 0.46), (t += 60));
+    }
+    assert.equal(state.phase, 'up');
+    for (let i = 0; i < 12; i++) {
+      processPushupFrame(state, makePushupPose(170, 0.42), (t += 60));
+    }
+    assert.equal(state.repCount, 0);
+  });
+
+  it('rejects a single noisy dip spike via 2-frame dwell confirmation', () => {
+    const state = createPushupState();
+    let t = 1000;
+    // Set smoothed angle just above threshold so a single 1-frame dip could otherwise flip it
+    processPushupFrame(state, makePushupPose(110, 0.42), t);
+    assert.equal(state.phase, 'up');
+    // Single frame well below downAngle + deep enough
+    processPushupFrame(state, makePushupPose(75, 0.55), (t += 60));
+    assert.equal(state.phase, 'up');
+    assert.equal(state.downFrames, 1);
+    // Immediately recover upward
+    processPushupFrame(state, makePushupPose(165, 0.42), (t += 60));
+    assert.equal(state.phase, 'up');
+    assert.equal(state.downFrames, 0);
+    assert.equal(state.repCount, 0);
+  });
+
+  it('prevents double-counting rapid bounces faster than minRepMs', () => {
+    const state = createPushupState();
+    state.lastRepAt = 1000;
+    state.phase = 'down';
+    state.smoothedAngle = 160;
+    state.downEnteredAt = 1050;
+    state.upFrames = 1;
+    state.lastSeenAt = 1100;
+
+    // Only 200ms after lastRepAt (< 580ms)
+    const res = processPushupFrame(state, makePushupPose(170, 0.42), 1000 + DEFAULT_PUSHUP_CONFIG.minRepMs - 200);
+    assert.equal(res.repCounted, false);
+    assert.equal(state.repCount, 0);
+    assert.equal(state.phase, 'up');
+  });
+
+  it('resets tracking safely when pose is lost beyond poseLostResetMs', () => {
+    const state = createPushupState();
+    processPushupFrame(state, makePushupPose(168, 0.42), 1000);
+    state.phase = 'down';
+    state.downEnteredAt = 1100;
+    state.lastSeenAt = 1100;
+
+    const lost = processPushupFrame(
+      state,
+      undefined,
+      1100 + DEFAULT_PUSHUP_CONFIG.poseLostResetMs + 100
+    );
+    assert.equal(lost.repCounted, false);
+    assert.equal(state.phase, 'up');
+    assert.equal(state.smoothedAngle, null);
+    assert.equal(state.upShoulderY, null);
+    assert.equal(state.downEnteredAt, null);
+  });
+});
+
+

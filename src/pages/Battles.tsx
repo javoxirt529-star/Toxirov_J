@@ -14,7 +14,8 @@ import {
   Zap,
   ChevronLeft,
   ChevronRight,
-  ShieldAlert
+  ShieldAlert,
+  Gift
 } from 'lucide-react';
 import type { Profile } from '../App';
 import {
@@ -40,6 +41,13 @@ import { supabase, configured } from '../lib/supabase';
 import { EmptyState } from '../components/EmptyState';
 import { playBossWin, playCrit, playLevelUp, playRage } from '../lib/sound';
 import { CurrencyIcon } from '../components/CurrencyIcon';
+import { DropOpeningModal } from '../components/DropOpeningModal';
+import {
+  claimFreeRealmDrop,
+  getRealmDropChest,
+  isDemoRealmDropClaimed,
+  type DropOpenResult
+} from '../lib/drops';
 
 type Phase = 'loading' | 'fighting' | 'won' | 'lost';
 
@@ -233,7 +241,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
         </div>
       </div>
 
-      {/* 5 Realm Map Selector Strip (horizontal scrollable) */}
+      {/* 10 Realm Map Selector Strip (horizontal scrollable) */}
       <div
         ref={realmStripRef}
         className="flex flex-row gap-3 overflow-x-auto snap-x snap-mandatory pb-2"
@@ -261,6 +269,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
               <img
                 src={realm.mapUrl}
                 alt={realm.name}
+                style={unlocked && realm.mapFilter ? { filter: realm.mapFilter } : undefined}
                 className={`absolute inset-0 w-full h-full object-cover transition-transform duration-500 ${
                   unlocked ? 'opacity-35 group-hover:scale-105' : 'opacity-15 grayscale'
                 }`}
@@ -316,6 +325,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
             <img
               src={activeRealm.mapUrl}
               alt={activeRealm.name}
+              style={realmUnlocked && activeRealm.mapFilter ? { filter: activeRealm.mapFilter } : undefined}
               className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 ${
                 realmUnlocked ? 'brightness-[0.82]' : 'grayscale brightness-[0.35]'
               }`}
@@ -635,6 +645,40 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
   const comboRef = useRef<number>(0);
   const [adminPushing, setAdminPushing] = useState(false);
 
+  // Free realm-clear drop chest state
+  const [realmDropOpen, setRealmDropOpen] = useState(false);
+  const [realmDropResult, setRealmDropResult] = useState<DropOpenResult | null>(null);
+  const [realmDropError, setRealmDropError] = useState<string | null>(null);
+  const [realmDropClaimed, setRealmDropClaimed] = useState<boolean>(
+    !configured && boss.isRealmBoss ? isDemoRealmDropClaimed(boss.realmId) : false
+  );
+  const realmChest = useMemo(() => getRealmDropChest(boss.realmId), [boss.realmId]);
+
+  useEffect(() => {
+    if (!boss.isRealmBoss) return;
+    if (!configured) {
+      setRealmDropClaimed(isDemoRealmDropClaimed(boss.realmId));
+    } else {
+      setRealmDropClaimed(false);
+    }
+  }, [boss.realmId, boss.isRealmBoss]);
+
+  async function handleClaimRealmDrop() {
+    setRealmDropOpen(true);
+    setRealmDropResult(null);
+    setRealmDropError(null);
+    try {
+      const res = await claimFreeRealmDrop(boss.realmId);
+      setRealmDropResult(res);
+      setRealmDropClaimed(true);
+      await refresh();
+    } catch (e) {
+      const msg = (e as Error).message || 'Sanduq ochib bo‘lmadi';
+      setRealmDropError(msg);
+      if (/already|allaqachon/i.test(msg)) setRealmDropClaimed(true);
+    }
+  }
+
   // Delayed trailing rally damage bar on Boss HP
   const hpLeft = Math.max(0, boss.hp - sessionReps);
   const hpRemainingPct = Math.max(0, (hpLeft / boss.hp) * 100);
@@ -793,10 +837,10 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
     setShakeKey((k) => k + 1);
 
     if (res.boss_defeated) {
-      // Bonus YADRO for high combo in Demo mode
+      // Modest bonus YADRO for high combo in Demo mode (rebalanced economy)
       let bonus = 0;
-      if (!configured && nextCombo >= 5) {
-        bonus = Math.min(40, Math.floor(nextCombo * 1.5));
+      if (!configured && nextCombo >= 6) {
+        bonus = Math.min(8, Math.floor(nextCombo / 3));
         mutateDemo((s) => {
           pushDemoLedger(s, bonus, 'combo_bonus', `boss_${boss.id}`);
         });
@@ -1131,7 +1175,27 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
                 </div>
               </div>
 
-              <div className="mt-7 flex flex-wrap items-center gap-3 w-full max-w-md">
+              {phase === 'won' && boss.isRealmBoss && (
+                <div className="mt-5 w-full max-w-md">
+                  <button
+                    type="button"
+                    disabled={realmDropClaimed}
+                    onClick={handleClaimRealmDrop}
+                    className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-extrabold uppercase tracking-wider transition-all ${
+                      realmDropClaimed
+                        ? 'bg-white/[0.06] text-[#9398A6] border border-white/10 cursor-default'
+                        : 'bg-[#FBBF24] hover:bg-[#F59E0B] text-[#09090B] shadow-lg shadow-[#FBBF24]/25 cursor-pointer'
+                    }`}
+                  >
+                    <Gift className="w-4 h-4" />
+                    {realmDropClaimed
+                      ? 'Xarita sandug‘i olingan ✓'
+                      : 'Bepul xarita sandug‘ini ochish!'}
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center gap-3 w-full max-w-md">
                 {phase === 'won' && nextBoss ? (
                   <button
                     type="button"
@@ -1163,6 +1227,20 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
           )}
         </div>
       </div>
+
+      {realmDropOpen && (
+        <DropOpeningModal
+          chest={realmChest}
+          result={realmDropResult}
+          error={realmDropError}
+          canOpenAgain={false}
+          onClose={() => {
+            setRealmDropOpen(false);
+            setRealmDropResult(null);
+            setRealmDropError(null);
+          }}
+        />
+      )}
     </div>
   );
 }
