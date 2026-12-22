@@ -17,11 +17,11 @@ export default defineConfig(() => {
           id: '/',
           name: 'Pushup Legends',
           short_name: 'PushupLeg',
-          description: 'AI-powered push-up RPG arena with 50 bosses, live duels, 500-level Battle Pass, and 365-day rewards.',
+          description: 'AI-powered push-up RPG arena with 10 maps, 100 bosses, live duels, 500-level Battle Pass, and 365-day rewards.',
           theme_color: '#09090B',
           background_color: '#09090B',
           display: 'standalone',
-          orientation: 'portrait',
+          orientation: 'any',
           start_url: '/',
           scope: '/',
           icons: [
