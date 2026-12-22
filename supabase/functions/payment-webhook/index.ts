@@ -1,222 +1,596 @@
 // =====================================================================
-// PUSHUP LEGENDS — Server-Side Payment Webhook Edge Function Scaffold
-// Supports: Payme, Click, Uzum Pay, Stripe
+// PUSHUP LEGENDS — Production-Ready Supabase Payment Webhook Edge Function
+// Supports native protocols for:
+//   - Payme  (JSON-RPC 2.0 Merchant API, Basic Auth)
+//   - Click  (Prepare/Complete, MD5 signature check)
+//   - Uzum   (HMAC-SHA256 webhook verification)
+//   - Stripe (HMAC-SHA256 + timestamp replay check + key rotation)
 //
-// SECURITY RULES:
-// - Zero secrets are stored in the frontend or hardcoded here.
-// - Configure merchant keys strictly in Supabase Edge Function Secrets:
-//     SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
-//     PAYME_SECRET_KEY, CLICK_SECRET_KEY, UZUM_WEBHOOK_SECRET, STRIPE_WEBHOOK_SECRET
-// - Deploy ONLY after review and approval:
-//     supabase functions deploy payment-webhook --no-verify-jwt
+// SECURITY GUARANTEES:
+// - Zero secrets stored in frontend or hardcoded here.
+// - Configure secrets strictly in Supabase Edge Function Secrets:
+//     SUPABASE_URL
+//     SUPABASE_SERVICE_ROLE_KEY
+//     PAYME_SECRET_KEY        (optional until Payme is live)
+//     PAYME_LOGIN             (defaults to 'Paycom')
+//     CLICK_SECRET_KEY        (optional until Click is live)
+//     CLICK_SERVICE_ID        (optional extra guard)
+//     UZUM_WEBHOOK_SECRET     (optional until Uzum Pay is live)
+//     STRIPE_WEBHOOK_SECRET   (optional until Stripe is live)
+// - Clients can NEVER settle, fail, or refund orders directly.
+// - All financial transitions go through atomic service_role RPCs:
+//     settle_payment_order, fail_payment_order, refund_payment_order.
+//
+// DEPLOY LATER (when merchant keys are ready):
+//   supabase functions deploy payment-webhook --no-verify-jwt
 // =====================================================================
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  CLICK_ERRORS,
+  PAYME_ERRORS,
+  extractPaymeOrderId,
+  isSupportedProvider,
+  isValidUuid,
+  mapPaymeState,
+  normalizeStripeEvent,
+  normalizeUzumEvent,
+  parseClickParams,
+  parseUzsSomToTiyin,
+  verifyClickSignature,
+  verifyPaymeAuthHeader,
+  verifyStripeSignature,
+  verifyUzumSignature,
+  type SupportedProvider
+} from './providers.ts';
 
-type SupportedProvider = 'payme' | 'click' | 'uzum' | 'stripe';
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8' }
+  });
 }
 
-async function hmacSha256Hex(secret: string, body: string): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
+function paymeOk(id: unknown, result: unknown): Response {
+  return json({ jsonrpc: '2.0', id: id ?? null, result }, 200);
+}
+
+function paymeErr(
+  id: unknown,
+  err: { code: number; message: { uz: string; ru: string; en: string } },
+  data?: string
+): Response {
+  return json(
+    {
+      jsonrpc: '2.0',
+      id: id ?? null,
+      error: data ? { code: err.code, message: err.message, data } : { code: err.code, message: err.message }
+    },
+    200
   );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(body));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
 }
 
-async function verifySignature(
-  provider: SupportedProvider,
-  req: Request,
-  rawBody: string
-): Promise<boolean> {
-  if (provider === 'payme') {
-    const key = Deno.env.get('PAYME_SECRET_KEY');
-    const auth = req.headers.get('authorization') ?? '';
-    if (!key || !auth.startsWith('Basic ')) return false;
-    const expected = 'Basic ' + btoa(`Paycom:${key}`);
-    return constantTimeEqual(auth, expected);
-  }
-
-  if (provider === 'click') {
-    const key = Deno.env.get('CLICK_SECRET_KEY');
-    const sig = req.headers.get('x-click-signature') ?? '';
-    if (!key || !sig) return false;
-    const expected = await hmacSha256Hex(key, rawBody);
-    return constantTimeEqual(sig.toLowerCase(), expected);
-  }
-
-  if (provider === 'uzum') {
-    const key = Deno.env.get('UZUM_WEBHOOK_SECRET');
-    const sig = req.headers.get('x-uzum-signature') ?? '';
-    if (!key || !sig) return false;
-    const expected = await hmacSha256Hex(key, rawBody);
-    return constantTimeEqual(sig.toLowerCase(), expected);
-  }
-
-  if (provider === 'stripe') {
-    const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
-    const header = req.headers.get('stripe-signature') ?? '';
-    if (!secret || !header) return false;
-    const parts = Object.fromEntries(
-      header.split(',').map((pair) => {
-        const idx = pair.indexOf('=');
-        return idx > 0 ? [pair.slice(0, idx), pair.slice(idx + 1)] : [pair, ''];
-      })
-    );
-    if (!parts.t || !parts.v1) return false;
-    const signedPayload = `${parts.t}.${rawBody}`;
-    const expected = await hmacSha256Hex(secret, signedPayload);
-    return constantTimeEqual(parts.v1.toLowerCase(), expected);
-  }
-
-  return false;
-}
-
-Deno.serve(async (req: Request) => {
-  if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'method_not_allowed' }), {
-      status: 405,
-      headers: { 'content-type': 'application/json' }
-    });
-  }
-
-  const url = new URL(req.url);
-  const provider = (url.searchParams.get('provider') ?? '').toLowerCase() as SupportedProvider;
-  if (!['payme', 'click', 'uzum', 'stripe'].includes(provider)) {
-    return new Response(JSON.stringify({ error: 'unsupported_provider' }), {
-      status: 400,
-      headers: { 'content-type': 'application/json' }
-    });
-  }
-
-  const rawBody = await req.text();
-  const signatureValid = await verifySignature(provider, req, rawBody);
-  if (!signatureValid) {
-    return new Response(JSON.stringify({ error: 'invalid_signature' }), {
-      status: 401,
-      headers: { 'content-type': 'application/json' }
-    });
-  }
-
+function getAdminClient(): SupabaseClient | null {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!supabaseUrl || !serviceKey) {
-    return new Response(JSON.stringify({ error: 'server_not_configured' }), {
-      status: 500,
-      headers: { 'content-type': 'application/json' }
+  if (!supabaseUrl || !serviceKey) return null;
+  return createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+}
+
+interface OrderRow {
+  id: string;
+  provider: string;
+  provider_order_id: string | null;
+  currency: string;
+  amount_minor: number;
+  status: string;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+  paid_at: string | null;
+  refunded_at: string | null;
+}
+
+async function fetchOrderById(admin: SupabaseClient, orderId: string): Promise<OrderRow | null> {
+  if (!isValidUuid(orderId)) return null;
+  const { data } = await admin
+    .from('payment_orders')
+    .select('id, provider, provider_order_id, currency, amount_minor, status, metadata, created_at, paid_at, refunded_at')
+    .eq('id', orderId)
+    .maybeSingle();
+  return (data as OrderRow | null) ?? null;
+}
+
+async function fetchOrderByProviderTxn(
+  admin: SupabaseClient,
+  provider: SupportedProvider,
+  providerTxnId: string
+): Promise<OrderRow | null> {
+  if (!providerTxnId) return null;
+  const { data } = await admin
+    .from('payment_orders')
+    .select('id, provider, provider_order_id, currency, amount_minor, status, metadata, created_at, paid_at, refunded_at')
+    .eq('provider', provider)
+    .eq('provider_order_id', providerTxnId)
+    .maybeSingle();
+  return (data as OrderRow | null) ?? null;
+}
+
+async function logWebhookEvent(
+  admin: SupabaseClient,
+  entry: {
+    provider: SupportedProvider;
+    eventId: string;
+    eventType: string;
+    orderId: string | null;
+    signatureValid: boolean;
+    payload: Record<string, unknown>;
+  }
+): Promise<{ duplicate: boolean; error?: string }> {
+  const { error } = await admin.from('payment_webhook_events').insert({
+    provider: entry.provider,
+    event_id: entry.eventId,
+    event_type: entry.eventType,
+    order_id: entry.orderId && isValidUuid(entry.orderId) ? entry.orderId : null,
+    signature_valid: entry.signatureValid,
+    payload: entry.payload
+  });
+
+  if (!error) return { duplicate: false };
+  // Postgres unique violation -> safe replay ack
+  if (error.code === '23505') return { duplicate: true };
+  return { duplicate: false, error: error.message };
+}
+
+async function markWebhookProcessed(
+  admin: SupabaseClient,
+  provider: SupportedProvider,
+  eventId: string,
+  errorMessage?: string
+) {
+  await admin
+    .from('payment_webhook_events')
+    .update(
+      errorMessage
+        ? { error_message: errorMessage.slice(0, 500) }
+        : { processed: true, processed_at: new Date().toISOString() }
+    )
+    .eq('provider', provider)
+    .eq('event_id', eventId);
+}
+
+// =====================================================================
+// PAYME MERCHANT API (JSON-RPC 2.0)
+// =====================================================================
+async function handlePayme(req: Request, rawBody: string, admin: SupabaseClient): Promise<Response> {
+  const secretKey = Deno.env.get('PAYME_SECRET_KEY') ?? '';
+  const login = Deno.env.get('PAYME_LOGIN') ?? 'Paycom';
+  const authHeader = req.headers.get('authorization') ?? '';
+
+  let rpc: { id?: unknown; method?: string; params?: Record<string, unknown> };
+  try {
+    rpc = JSON.parse(rawBody);
+  } catch {
+    return paymeErr(null, PAYME_ERRORS.INVALID_JSON);
+  }
+
+  if (!verifyPaymeAuthHeader(authHeader, secretKey, login)) {
+    return paymeErr(rpc.id, PAYME_ERRORS.UNAUTHORIZED);
+  }
+
+  const method = String(rpc.method ?? '');
+  const params = rpc.params ?? {};
+
+  if (method === 'CheckPerformTransaction') {
+    const orderId = extractPaymeOrderId(params);
+    const amount = Number(params.amount ?? 0);
+    const order = await fetchOrderById(admin, orderId);
+    if (!order || order.provider !== 'payme') {
+      return paymeErr(rpc.id, PAYME_ERRORS.ORDER_NOT_FOUND, 'order_id');
+    }
+    if (order.currency !== 'UZS' || Number(order.amount_minor) !== amount) {
+      return paymeErr(rpc.id, PAYME_ERRORS.INVALID_AMOUNT, 'amount');
+    }
+    if (order.status !== 'pending') {
+      return paymeErr(rpc.id, PAYME_ERRORS.CANNOT_PERFORM, 'status');
+    }
+    return paymeOk(rpc.id, { allow: true });
+  }
+
+  if (method === 'CreateTransaction') {
+    const paymeTxnId = String(params.id ?? '').trim();
+    const orderId = extractPaymeOrderId(params);
+    const amount = Number(params.amount ?? 0);
+    const createTime = Number(params.time ?? Date.now());
+
+    if (!paymeTxnId) return paymeErr(rpc.id, PAYME_ERRORS.TXN_NOT_FOUND);
+    const order = await fetchOrderById(admin, orderId);
+    if (!order || order.provider !== 'payme') {
+      return paymeErr(rpc.id, PAYME_ERRORS.ORDER_NOT_FOUND, 'order_id');
+    }
+    if (order.currency !== 'UZS' || Number(order.amount_minor) !== amount) {
+      return paymeErr(rpc.id, PAYME_ERRORS.INVALID_AMOUNT, 'amount');
+    }
+    if (order.status !== 'pending' && order.provider_order_id !== paymeTxnId) {
+      return paymeErr(rpc.id, PAYME_ERRORS.CANNOT_PERFORM);
+    }
+
+    // Bind Payme transaction id idempotently to the order (prevents concurrent double-bind)
+    let boundTxnId = order.provider_order_id;
+    let storedCreateTime = Number((order.metadata?.payme_create_time as number | undefined) ?? createTime);
+    if (!boundTxnId) {
+      const nextMeta = { ...(order.metadata ?? {}), payme_create_time: createTime };
+      const { data: claimed } = await admin
+        .from('payment_orders')
+        .update({ provider_order_id: paymeTxnId, metadata: nextMeta, updated_at: new Date().toISOString() })
+        .eq('id', order.id)
+        .is('provider_order_id', null)
+        .select('provider_order_id, metadata')
+        .maybeSingle();
+      if (claimed) {
+        boundTxnId = claimed.provider_order_id;
+        storedCreateTime = Number(((claimed.metadata as Record<string, unknown> | null)?.payme_create_time) ?? createTime);
+      } else {
+        const latest = await fetchOrderById(admin, order.id);
+        boundTxnId = latest?.provider_order_id ?? null;
+      }
+    }
+    if (boundTxnId !== paymeTxnId) {
+      return paymeErr(rpc.id, PAYME_ERRORS.CANNOT_PERFORM, 'transaction_already_exists');
+    }
+
+    await logWebhookEvent(admin, {
+      provider: 'payme',
+      eventId: `create:${paymeTxnId}`,
+      eventType: method,
+      orderId: order.id,
+      signatureValid: true,
+      payload: params
+    });
+    await markWebhookProcessed(admin, 'payme', `create:${paymeTxnId}`);
+
+    return paymeOk(rpc.id, {
+      create_time: storedCreateTime,
+      transaction: order.id,
+      state: mapPaymeState(order.status)
     });
   }
 
-  const admin = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false }
-  });
+  if (method === 'PerformTransaction') {
+    const paymeTxnId = String(params.id ?? '').trim();
+    const order = await fetchOrderByProviderTxn(admin, 'payme', paymeTxnId);
+    if (!order) return paymeErr(rpc.id, PAYME_ERRORS.TXN_NOT_FOUND);
+
+    const eventId = `perform:${paymeTxnId}`;
+    await logWebhookEvent(admin, {
+      provider: 'payme',
+      eventId,
+      eventType: method,
+      orderId: order.id,
+      signatureValid: true,
+      payload: params
+    });
+
+    const { error } = await admin.rpc('settle_payment_order', {
+      p_order_id: order.id,
+      p_provider_txn_id: paymeTxnId,
+      p_amount_minor: order.amount_minor,
+      p_currency: order.currency
+    });
+    if (error) {
+      await markWebhookProcessed(admin, 'payme', eventId, error.message);
+      return paymeErr(rpc.id, PAYME_ERRORS.CANNOT_PERFORM, error.message);
+    }
+
+    await markWebhookProcessed(admin, 'payme', eventId);
+    const updated = await fetchOrderById(admin, order.id);
+    const performTime = updated?.paid_at ? new Date(updated.paid_at).getTime() : Date.now();
+    return paymeOk(rpc.id, {
+      transaction: order.id,
+      perform_time: performTime,
+      state: 2
+    });
+  }
+
+  if (method === 'CancelTransaction') {
+    const paymeTxnId = String(params.id ?? '').trim();
+    const reason = String(params.reason ?? 'payme_cancelled');
+    const order = await fetchOrderByProviderTxn(admin, 'payme', paymeTxnId);
+    if (!order) return paymeErr(rpc.id, PAYME_ERRORS.TXN_NOT_FOUND);
+
+    const eventId = `cancel:${paymeTxnId}`;
+    await logWebhookEvent(admin, {
+      provider: 'payme',
+      eventId,
+      eventType: method,
+      orderId: order.id,
+      signatureValid: true,
+      payload: params
+    });
+
+    const rpcRes =
+      order.status === 'paid' || order.status === 'refunded'
+        ? await admin.rpc('refund_payment_order', {
+            p_order_id: order.id,
+            p_provider_txn_id: `${paymeTxnId}:cancel`,
+            p_note: `Payme cancel reason=${reason}`
+          })
+        : await admin.rpc('fail_payment_order', {
+            p_order_id: order.id,
+            p_reason: `payme_cancel:${reason}`
+          });
+
+    if (rpcRes.error) {
+      await markWebhookProcessed(admin, 'payme', eventId, rpcRes.error.message);
+      return paymeErr(rpc.id, PAYME_ERRORS.CANNOT_PERFORM, rpcRes.error.message);
+    }
+
+    await markWebhookProcessed(admin, 'payme', eventId);
+    return paymeOk(rpc.id, {
+      transaction: order.id,
+      cancel_time: Date.now(),
+      state: order.status === 'paid' || order.status === 'refunded' ? -2 : -1
+    });
+  }
+
+  if (method === 'CheckTransaction') {
+    const paymeTxnId = String(params.id ?? '').trim();
+    const order = await fetchOrderByProviderTxn(admin, 'payme', paymeTxnId);
+    if (!order) return paymeErr(rpc.id, PAYME_ERRORS.TXN_NOT_FOUND);
+
+    return paymeOk(rpc.id, {
+      create_time: Number((order.metadata?.payme_create_time as number | undefined) ?? new Date(order.created_at).getTime()),
+      perform_time: order.paid_at ? new Date(order.paid_at).getTime() : 0,
+      cancel_time: order.refunded_at ? new Date(order.refunded_at).getTime() : 0,
+      transaction: order.id,
+      state: mapPaymeState(order.status),
+      reason: order.status === 'refunded' ? 5 : order.status === 'failed' ? 3 : null
+    });
+  }
+
+  return paymeErr(rpc.id, PAYME_ERRORS.METHOD_NOT_FOUND);
+}
+
+// =====================================================================
+// CLICK MERCHANT API (Prepare action=0 / Complete action=1)
+// =====================================================================
+async function handleClick(req: Request, rawBody: string, admin: SupabaseClient): Promise<Response> {
+  const secretKey = Deno.env.get('CLICK_SECRET_KEY') ?? '';
+  const serviceId = Deno.env.get('CLICK_SERVICE_ID') || undefined;
+  const contentType = req.headers.get('content-type') ?? '';
+
+  let parsed: Record<string, unknown> = {};
+  if (contentType.includes('application/x-www-form-urlencoded')) {
+    parsed = Object.fromEntries(new URLSearchParams(rawBody).entries());
+  } else {
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return json({ error: CLICK_ERRORS.ACTION_NOT_FOUND, error_note: 'Invalid payload' }, 200);
+    }
+  }
+
+  const p = parseClickParams(parsed);
+  if (!verifyClickSignature(p, secretKey, serviceId)) {
+    return json({ error: CLICK_ERRORS.SIGN_FAILED, error_note: 'SIGN CHECK FAILED!' }, 200);
+  }
+
+  const order = await fetchOrderById(admin, p.merchant_trans_id);
+  if (!order || order.provider !== 'click') {
+    return json({ error: CLICK_ERRORS.ORDER_NOT_FOUND, error_note: 'Order not found' }, 200);
+  }
+
+  const amountTiyin = parseUzsSomToTiyin(p.amount);
+  if (!amountTiyin || order.currency !== 'UZS' || Number(order.amount_minor) !== amountTiyin) {
+    return json({ error: CLICK_ERRORS.INVALID_AMOUNT, error_note: 'Incorrect parameter amount' }, 200);
+  }
+
+  // Prepare (action=0)
+  if (p.action === '0') {
+    if (order.status === 'paid') {
+      return json({ error: CLICK_ERRORS.ALREADY_PAID, error_note: 'Already paid' }, 200);
+    }
+    if (order.status !== 'pending') {
+      return json({ error: CLICK_ERRORS.TXN_CANCELLED, error_note: 'Transaction cancelled' }, 200);
+    }
+
+    const eventId = `prepare:${p.click_trans_id}`;
+    await logWebhookEvent(admin, {
+      provider: 'click',
+      eventId,
+      eventType: 'click.prepare',
+      orderId: order.id,
+      signatureValid: true,
+      payload: parsed
+    });
+    await markWebhookProcessed(admin, 'click', eventId);
+
+    return json({
+      click_trans_id: p.click_trans_id,
+      merchant_trans_id: order.id,
+      merchant_prepare_id: order.id,
+      error: CLICK_ERRORS.OK,
+      error_note: 'Success'
+    });
+  }
+
+  // Complete (action=1)
+  if (p.action === '1') {
+    const eventId = `complete:${p.click_trans_id}`;
+    const log = await logWebhookEvent(admin, {
+      provider: 'click',
+      eventId,
+      eventType: 'click.complete',
+      orderId: order.id,
+      signatureValid: true,
+      payload: parsed
+    });
+    if (log.duplicate) {
+      return json({
+        click_trans_id: p.click_trans_id,
+        merchant_trans_id: order.id,
+        merchant_confirm_id: order.id,
+        error: CLICK_ERRORS.OK,
+        error_note: 'Already processed'
+      });
+    }
+
+    const clickErr = Number(p.error || '0');
+    if (clickErr < 0) {
+      if (order.status === 'pending') {
+        await admin.rpc('fail_payment_order', {
+          p_order_id: order.id,
+          p_reason: p.error_note || `click_error:${clickErr}`
+        });
+      }
+      await markWebhookProcessed(admin, 'click', eventId);
+      return json({
+        click_trans_id: p.click_trans_id,
+        merchant_trans_id: order.id,
+        merchant_confirm_id: order.id,
+        error: CLICK_ERRORS.TXN_CANCELLED,
+        error_note: 'Transaction cancelled'
+      });
+    }
+
+    if (p.merchant_prepare_id && p.merchant_prepare_id !== order.id) {
+      await markWebhookProcessed(admin, 'click', eventId, 'prepare_id_mismatch');
+      return json({ error: CLICK_ERRORS.TXN_NOT_FOUND, error_note: 'Transaction does not exist' }, 200);
+    }
+
+    const { error } = await admin.rpc('settle_payment_order', {
+      p_order_id: order.id,
+      p_provider_txn_id: p.click_trans_id,
+      p_amount_minor: order.amount_minor,
+      p_currency: order.currency
+    });
+    if (error) {
+      await markWebhookProcessed(admin, 'click', eventId, error.message);
+      return json({ error: CLICK_ERRORS.TXN_CANCELLED, error_note: error.message }, 200);
+    }
+
+    await markWebhookProcessed(admin, 'click', eventId);
+    return json({
+      click_trans_id: p.click_trans_id,
+      merchant_trans_id: order.id,
+      merchant_confirm_id: order.id,
+      error: CLICK_ERRORS.OK,
+      error_note: 'Success'
+    });
+  }
+
+  return json({ error: CLICK_ERRORS.ACTION_NOT_FOUND, error_note: 'Action not found' }, 200);
+}
+
+// =====================================================================
+// UZUM PAY & STRIPE (Signed JSON Webhooks)
+// =====================================================================
+async function handleSignedJsonProvider(
+  provider: 'uzum' | 'stripe',
+  req: Request,
+  rawBody: string,
+  admin: SupabaseClient
+): Promise<Response> {
+  const valid =
+    provider === 'uzum'
+      ? await verifyUzumSignature(
+          Deno.env.get('UZUM_WEBHOOK_SECRET') ?? '',
+          req.headers.get('x-uzum-signature') ?? '',
+          rawBody
+        )
+      : await verifyStripeSignature(
+          Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? '',
+          req.headers.get('stripe-signature') ?? '',
+          rawBody
+        );
+
+  if (!valid) return json({ error: 'invalid_signature' }, 401);
 
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(rawBody);
   } catch {
-    return new Response(JSON.stringify({ error: 'invalid_json' }), {
-      status: 400,
-      headers: { 'content-type': 'application/json' }
-    });
+    return json({ error: 'invalid_json' }, 400);
   }
 
-  // Normalized event fields (map each provider's native payload before production use)
-  const eventId = String(payload.event_id ?? payload.id ?? '');
-  const eventType = String(payload.event_type ?? payload.type ?? '');
-  const orderId = String(payload.order_id ?? '');
-  const providerTxnId = String(payload.provider_txn_id ?? eventId);
-  const amountMinor = Number(payload.amount_minor ?? 0);
-  const currency = String(payload.currency ?? 'UZS').toUpperCase();
+  const evt = provider === 'uzum' ? normalizeUzumEvent(payload) : normalizeStripeEvent(payload);
+  if (!evt.eventId) return json({ error: 'missing_event_id' }, 400);
 
-  if (!eventId || !orderId) {
-    return new Response(JSON.stringify({ error: 'missing_required_fields' }), {
-      status: 400,
-      headers: { 'content-type': 'application/json' }
-    });
+  if (evt.action === 'ignore') {
+    return json({ ok: true, ignored: true, event_type: evt.eventType }, 200);
   }
 
-  // Strict replay protection via unique (provider, event_id)
-  const { error: logErr } = await admin.from('payment_webhook_events').insert({
+  if (!isValidUuid(evt.orderId)) {
+    return json({ error: 'invalid_or_missing_order_id' }, 400);
+  }
+
+  const log = await logWebhookEvent(admin, {
     provider,
-    event_id: eventId,
-    event_type: eventType,
-    order_id: orderId,
-    signature_valid: true,
+    eventId: evt.eventId,
+    eventType: evt.eventType,
+    orderId: evt.orderId,
+    signatureValid: true,
     payload
   });
-  if (logErr) {
-    // Duplicate delivery -> acknowledge cleanly without double processing
-    return new Response(JSON.stringify({ ok: true, duplicate: true }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' }
-    });
-  }
+  if (log.duplicate) return json({ ok: true, duplicate: true }, 200);
+  if (log.error) return json({ error: log.error }, 500);
 
   try {
     let result: unknown = null;
-    if (eventType === 'payment.succeeded') {
+    if (evt.action === 'succeeded') {
       const { data, error } = await admin.rpc('settle_payment_order', {
-        p_order_id: orderId,
-        p_provider_txn_id: providerTxnId,
-        p_amount_minor: amountMinor,
-        p_currency: currency
+        p_order_id: evt.orderId,
+        p_provider_txn_id: evt.providerTxnId,
+        p_amount_minor: evt.amountMinor,
+        p_currency: evt.currency
       });
       if (error) throw error;
       result = data;
-    } else if (eventType === 'payment.failed' || eventType === 'payment.cancelled') {
+    } else if (evt.action === 'failed') {
       const { data, error } = await admin.rpc('fail_payment_order', {
-        p_order_id: orderId,
-        p_reason: String(payload.reason ?? eventType)
+        p_order_id: evt.orderId,
+        p_reason: evt.reason
       });
       if (error) throw error;
       result = data;
-    } else if (eventType === 'payment.refunded') {
+    } else if (evt.action === 'refunded') {
       const { data, error } = await admin.rpc('refund_payment_order', {
-        p_order_id: orderId,
-        p_provider_txn_id: providerTxnId,
-        p_note: String(payload.reason ?? 'provider_refund')
+        p_order_id: evt.orderId,
+        p_provider_txn_id: evt.providerTxnId,
+        p_note: evt.reason
       });
       if (error) throw error;
       result = data;
     }
 
-    await admin
-      .from('payment_webhook_events')
-      .update({ processed: true, processed_at: new Date().toISOString() })
-      .eq('provider', provider)
-      .eq('event_id', eventId);
-
-    return new Response(JSON.stringify({ ok: true, result }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' }
-    });
+    await markWebhookProcessed(admin, provider, evt.eventId);
+    return json({ ok: true, result }, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'processing_failed';
-    await admin
-      .from('payment_webhook_events')
-      .update({ error_message: message })
-      .eq('provider', provider)
-      .eq('event_id', eventId);
-
-    return new Response(JSON.stringify({ error: message }), {
-      status: 422,
-      headers: { 'content-type': 'application/json' }
-    });
+    await markWebhookProcessed(admin, provider, evt.eventId, message);
+    return json({ error: message }, 422);
   }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== 'POST') {
+    return json({ error: 'method_not_allowed' }, 405);
+  }
+
+  const url = new URL(req.url);
+  const provider = (url.searchParams.get('provider') ?? '').toLowerCase();
+  if (!isSupportedProvider(provider)) {
+    return json({ error: 'unsupported_provider' }, 400);
+  }
+
+  const admin = getAdminClient();
+  if (!admin) {
+    return json({ error: 'server_not_configured' }, 500);
+  }
+
+  const rawBody = await req.text();
+  if (provider === 'payme') return handlePayme(req, rawBody, admin);
+  if (provider === 'click') return handleClick(req, rawBody, admin);
+  return handleSignedJsonProvider(provider, req, rawBody, admin);
 });
