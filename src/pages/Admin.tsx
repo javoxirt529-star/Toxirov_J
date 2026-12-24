@@ -44,6 +44,7 @@ import {
 import { SkeletonPreview } from '../components/SkeletonPreview';
 import { RARITIES, RARITY_COLORS, type SkinConfig } from '../lib/shop';
 import { useToast } from '../components/Toast';
+import { AdminDropsPanel } from '../components/AdminDropsPanel';
 
 function createBlankSkin(): AdminSkinItem {
   return {
@@ -80,7 +81,7 @@ function hexToRgba(hex: string, alpha = 0.72): string {
 
 export function Admin() {
   const toast = useToast();
-  const [tab, setTab] = useState<'overview' | 'treasury' | 'payments' | 'users' | 'skins' | 'log'>('overview');
+  const [tab, setTab] = useState<'overview' | 'treasury' | 'payments' | 'drops' | 'users' | 'skins' | 'log'>('overview');
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [treasury, setTreasury] = useState<TreasurySummary | null>(null);
   const [treasuryError, setTreasuryError] = useState<string | null>(null);
@@ -300,6 +301,7 @@ export function Admin() {
             { id: 'overview', label: 'Umumiy' },
             { id: 'treasury', label: 'G‘azna' },
             { id: 'payments', label: 'To‘lovlar' },
+            { id: 'drops', label: 'Droplar' },
             { id: 'users', label: 'Foydalanuvchilar' },
             { id: 'skins', label: `Skinlar (${skins.length})` },
             { id: 'log', label: 'Jurnal' }
@@ -557,7 +559,7 @@ export function Admin() {
                         <div key={ord.id} className="px-5 py-3 flex items-center justify-between gap-4 text-xs font-mono">
                           <div>
                             <div className="text-[#F5F2EB] font-semibold">
-                              {PAYMENT_PROVIDER_LABELS[ord.provider] ?? ord.provider} · {ord.package_id}
+                              {PAYMENT_PROVIDER_LABELS[ord.provider] ?? ord.provider} · {ord.product_id ?? ord.package_id ?? 'Buyurtma'}
                             </div>
                             <div className="text-[#6E7382]">
                               {PAYMENT_STATUS_LABELS[ord.status] ?? ord.status} · {new Date(ord.created_at).toLocaleString()}
@@ -581,6 +583,8 @@ export function Admin() {
           )}
         </div>
       )}
+
+      {tab === 'drops' && <AdminDropsPanel />}
 
       {tab === 'users' && (
         <div className="space-y-4">

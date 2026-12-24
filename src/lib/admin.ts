@@ -413,3 +413,195 @@ export async function toggleYadroPackage(id: string, active: boolean): Promise<v
   });
   if (error) throw new Error(error.message);
 }
+
+export interface AdminDropsSummary {
+  total_opened: number;
+  by_rarity: Record<string, number>;
+  configs: import('./drops').DropConfig[];
+  recent_history: Array<{
+    id: number;
+    user_id: string;
+    drop_id: string;
+    rarity: string;
+    reward_type: string;
+    reward_name: string;
+    reward_amount: number;
+    cost_currency: string;
+    cost_amount: number;
+    created_at: string;
+  }>;
+  products: import('./payments').ShopProduct[];
+}
+
+export async function fetchAdminDropsSummary(): Promise<AdminDropsSummary> {
+  if (!configured) {
+    const { DEFAULT_DROP_CONFIGS } = await import('./drops');
+    const { DEFAULT_SHOP_PRODUCTS } = await import('./payments');
+    const s = loadDemoState();
+    const history = s.dropHistory ?? [];
+    const byRarity: Record<string, number> = {};
+    for (const h of history) {
+      byRarity[h.rarity] = (byRarity[h.rarity] ?? 0) + 1;
+    }
+    return {
+      total_opened: history.length,
+      by_rarity: byRarity,
+      configs: s.demoDrops && s.demoDrops.length > 0 ? s.demoDrops : DEFAULT_DROP_CONFIGS,
+      recent_history: history.map((h) => ({ ...h, user_id: s.profile.id })),
+      products: DEFAULT_SHOP_PRODUCTS
+    };
+  }
+  const { data, error } = await supabase.rpc('admin_drops_summary');
+  if (error) throw new Error(error.message);
+  return data as AdminDropsSummary;
+}
+
+export async function adminUpsertDropConfig(payload: {
+  id: string;
+  name: string;
+  description: string;
+  cost_yadro: number | null;
+  cost_coins: number | null;
+  rarity_weights: Record<string, number>;
+  is_event: boolean;
+  active: boolean;
+  image_key: string;
+  ends_at?: string | null;
+}): Promise<void> {
+  if (!configured) {
+    const { DEFAULT_DROP_CONFIGS } = await import('./drops');
+    mutateDemo((s) => {
+      const list = s.demoDrops && s.demoDrops.length > 0 ? [...s.demoDrops] : [...DEFAULT_DROP_CONFIGS];
+      const cleanId = payload.id.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      const idx = list.findIndex((d) => d.id === cleanId);
+      if (idx >= 0) {
+        list[idx] = {
+          ...list[idx],
+          name: payload.name.trim(),
+          description: payload.description.trim(),
+          cost_yadro: payload.cost_yadro,
+          cost_coins: payload.cost_coins,
+          rarity_weights: payload.rarity_weights as Record<import('./drops').DropRarity, number>,
+          is_event: payload.is_event,
+          active: payload.active,
+          image_key: payload.image_key,
+          ends_at: payload.ends_at ?? null
+        };
+      } else {
+        list.push({
+          id: cleanId,
+          slug: cleanId,
+          name: payload.name.trim(),
+          description: payload.description.trim(),
+          image_key: payload.image_key,
+          cost_yadro: payload.cost_yadro,
+          cost_coins: payload.cost_coins,
+          rarity_weights: payload.rarity_weights as Record<import('./drops').DropRarity, number>,
+          is_event: payload.is_event,
+          ends_at: payload.ends_at ?? null,
+          active: payload.active,
+          sort_order: list.length + 1,
+          rewards: []
+        });
+      }
+      s.demoDrops = list;
+    });
+    return;
+  }
+  const { error } = await supabase.rpc('admin_upsert_drop_config', {
+    p_id: payload.id,
+    p_name: payload.name,
+    p_description: payload.description,
+    p_cost_yadro: payload.cost_yadro,
+    p_cost_coins: payload.cost_coins,
+    p_rarity_weights: payload.rarity_weights,
+    p_is_event: payload.is_event,
+    p_active: payload.active,
+    p_image_key: payload.image_key,
+    p_ends_at: payload.ends_at ?? null
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminUpsertDropReward(payload: {
+  id: number;
+  drop_id: string;
+  rarity: import('./drops').DropRarity;
+  reward_type: import('./drops').DropRewardType;
+  name: string;
+  description: string;
+  amount: number;
+  weight: number;
+  shop_item_id?: number | null;
+  is_limited?: boolean;
+  active?: boolean;
+}): Promise<void> {
+  if (!configured) {
+    const { DEFAULT_DROP_CONFIGS } = await import('./drops');
+    mutateDemo((s) => {
+      const list = s.demoDrops && s.demoDrops.length > 0 ? [...s.demoDrops] : [...DEFAULT_DROP_CONFIGS];
+      const cfg = list.find((d) => d.id === payload.drop_id);
+      if (!cfg) return;
+      const rw = {
+        id: payload.id > 0 ? payload.id : Date.now(),
+        drop_id: payload.drop_id,
+        rarity: payload.rarity,
+        reward_type: payload.reward_type,
+        name: payload.name.trim(),
+        description: payload.description.trim(),
+        amount: Math.max(0, Math.floor(payload.amount)),
+        weight: Math.max(1, Math.floor(payload.weight)),
+        shop_item_id: payload.shop_item_id ?? null,
+        is_limited: Boolean(payload.is_limited),
+        active: payload.active !== false
+      };
+      const idx = cfg.rewards.findIndex((r) => r.id === payload.id);
+      if (idx >= 0) cfg.rewards[idx] = rw;
+      else cfg.rewards.push(rw);
+      s.demoDrops = list;
+    });
+    return;
+  }
+  const { error } = await supabase.rpc('admin_upsert_drop_reward', {
+    p_id: payload.id,
+    p_drop_id: payload.drop_id,
+    p_rarity: payload.rarity,
+    p_reward_type: payload.reward_type,
+    p_name: payload.name,
+    p_description: payload.description,
+    p_amount: payload.amount,
+    p_weight: payload.weight,
+    p_shop_item_id: payload.shop_item_id ?? null,
+    p_is_limited: Boolean(payload.is_limited),
+    p_active: payload.active !== false
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminDeleteDropReward(rewardId: number): Promise<void> {
+  if (!configured) {
+    const { DEFAULT_DROP_CONFIGS } = await import('./drops');
+    mutateDemo((s) => {
+      const list = s.demoDrops && s.demoDrops.length > 0 ? [...s.demoDrops] : [...DEFAULT_DROP_CONFIGS];
+      for (const cfg of list) {
+        cfg.rewards = cfg.rewards.filter((r) => r.id !== rewardId);
+      }
+      s.demoDrops = list;
+    });
+    return;
+  }
+  const { error } = await supabase.rpc('admin_delete_drop_reward', {
+    p_reward_id: rewardId
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminToggleShopProduct(id: string, active: boolean): Promise<void> {
+  if (!configured) return;
+  const { error } = await supabase.rpc('admin_toggle_shop_product', {
+    p_id: id,
+    p_active: active
+  });
+  if (error) throw new Error(error.message);
+}
+

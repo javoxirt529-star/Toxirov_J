@@ -1,6 +1,33 @@
 import { BOSSES, WELCOME_BONUS_YADRO, getLevelInfo, getDailyRewardForDay, getBattlePassXpForLevel } from '../levels';
 import type { ShopItem } from './shop';
 import { applyBucketDelta, type YadroBucket } from './economy';
+import type { DropConfig, DropRarity, DropRewardType } from './drops';
+
+export interface DemoDropHistoryItem {
+  id: number;
+  drop_id: string;
+  reward_id?: number | null;
+  rarity: DropRarity;
+  reward_type: DropRewardType;
+  reward_name: string;
+  reward_amount: number;
+  cost_currency: 'yadro' | 'coins' | 'free_event';
+  cost_amount: number;
+  idempotency_key?: string;
+  created_at: string;
+}
+
+export interface DemoDropInventoryItem {
+  id: number;
+  item_key: string;
+  rarity: DropRarity;
+  reward_type: DropRewardType;
+  name: string;
+  description: string;
+  image_url?: string | null;
+  quantity: number;
+  acquired_at: string;
+}
 
 export const OWNER_EMAIL = 'javoxirt529@gmail.com';
 
@@ -87,6 +114,12 @@ export interface DemoState {
   bossSessionReps: Record<number, number>;
   referralCount: number;
   nextLedgerId: number;
+  coinsBalance?: number;
+  vipUntil?: string | null;
+  dropHistory?: DemoDropHistoryItem[];
+  dropInventory?: DemoDropInventoryItem[];
+  demoDrops?: DropConfig[];
+  claimedRealmDrops?: number[];
 }
 
 const KEY = 'pl_demo_state_v2';
@@ -150,7 +183,7 @@ function saveAccounts(accounts: Record<string, DemoState>): void {
   }
 }
 
-/** Creates a brand-new player account with the +100 YADRO welcome bonus. */
+/** Creates a brand-new player account with the +25 YADRO welcome bonus. */
 export function createFreshAccountState(email: string, fullName?: string): DemoState {
   const now = new Date().toISOString();
   const cleanEmail = normalizeEmail(email);
@@ -223,7 +256,12 @@ export function createFreshAccountState(email: string, fullName?: string): DemoS
     },
     bossSessionReps: {},
     referralCount: 0,
-    nextLedgerId: 2
+    nextLedgerId: 2,
+    coinsBalance: 400,
+    vipUntil: null,
+    dropHistory: [],
+    dropInventory: [],
+    claimedRealmDrops: []
   };
 }
 
@@ -292,13 +330,18 @@ export function createInitialDemoState(): DemoState {
     },
     bossSessionReps: {},
     referralCount: 4,
-    nextLedgerId: 5
+    nextLedgerId: 5,
+    coinsBalance: 600,
+    vipUntil: null,
+    dropHistory: [],
+    dropInventory: [],
+    claimedRealmDrops: []
   };
 }
 
 /**
  * Signs in or registers a local account strictly by email.
- * First-time emails automatically receive +100 YADRO welcome bonus.
+ * First-time emails automatically receive +25 YADRO welcome bonus.
  */
 export function signInDemoWithEmail(
   email: string,
@@ -371,7 +414,8 @@ export function loadDemoState(): DemoState {
           profile: mergedProfile,
           customSkins: loadGlobalCustomSkins(),
           bp: { ...base.bp, ...(acct.bp ?? {}) },
-          activeChainKeys: acct.activeChainKeys ?? base.activeChainKeys
+          activeChainKeys: acct.activeChainKeys ?? base.activeChainKeys,
+          claimedRealmDrops: Array.isArray(acct.claimedRealmDrops) ? acct.claimedRealmDrops : []
         };
       }
     }
@@ -402,7 +446,13 @@ export function loadDemoState(): DemoState {
       profile: mergedProfile,
       customSkins: globalSkins.length > 0 ? globalSkins : Array.isArray(parsed.customSkins) ? parsed.customSkins : [],
       bp: { ...base.bp, ...(parsed.bp ?? {}) },
-      activeChainKeys: parsed.activeChainKeys ?? base.activeChainKeys
+      activeChainKeys: parsed.activeChainKeys ?? base.activeChainKeys,
+      coinsBalance: typeof parsed.coinsBalance === 'number' ? parsed.coinsBalance : (base.coinsBalance ?? 1000),
+      vipUntil: parsed.vipUntil ?? null,
+      dropHistory: Array.isArray(parsed.dropHistory) ? parsed.dropHistory : [],
+      dropInventory: Array.isArray(parsed.dropInventory) ? parsed.dropInventory : [],
+      demoDrops: Array.isArray(parsed.demoDrops) ? parsed.demoDrops : undefined,
+      claimedRealmDrops: Array.isArray(parsed.claimedRealmDrops) ? parsed.claimedRealmDrops : []
     };
   } catch {
     return createInitialDemoState();
