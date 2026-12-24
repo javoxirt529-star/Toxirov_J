@@ -4,6 +4,7 @@ import {
   LogOut,
   Save,
   Share2,
+  Shield,
   Trash2,
   Volume2,
   VolumeX,
@@ -32,11 +33,14 @@ import type { Lang } from '../i18n/translations';
 interface Props {
   profile: Profile;
   wallet: Wallet | null;
+  userEmail?: string | null;
+  isAdmin?: boolean;
+  onOpenAdmin?: () => void;
   refresh: () => Promise<void>;
   onSignOut: () => void;
 }
 
-export function Profile({ profile, wallet, refresh, onSignOut }: Props) {
+export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refresh, onSignOut }: Props) {
   const { lang, setLang } = useT();
   const toast = useToast();
   const info = getLevelInfo(profile.xp);
@@ -143,17 +147,30 @@ export function Profile({ profile, wallet, refresh, onSignOut }: Props) {
           </h1>
           <p className="text-sm text-[#9398A6] mt-2 font-mono">
             {rank.tier} · {rank.title} · {info.level}-daraja
+            {userEmail ? ` · ${userEmail}` : ''}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/12 text-xs font-semibold text-[#C4C8D4] hover:text-[#F5F2EB] hover:bg-white/[0.04] transition-colors"
-        >
-          <LogOut className="w-4 h-4" />
-          Chiqish
-        </button>
+        <div className="flex items-center gap-2">
+          {isAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors"
+            >
+              <Shield className="w-4 h-4" />
+              Admin
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/12 text-xs font-semibold text-[#C4C8D4] hover:text-[#F5F2EB] hover:bg-white/[0.04] transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            Chiqish
+          </button>
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-12 gap-6">
