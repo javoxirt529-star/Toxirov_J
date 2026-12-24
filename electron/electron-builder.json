@@ -1,0 +1,50 @@
+{
+  "appId": "uz.pushuplegends.desktop",
+  "productName": "Pushup Legends",
+  "directories": {
+    "output": "release"
+  },
+  "extraMetadata": {
+    "main": "electron/main.cjs"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "public/pwa-512x512.png",
+    "package.json"
+  ],
+  "win": {
+    "icon": "public/pwa-512x512.png",
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "artifactName": "PushupLegends-Windows-Setup.exe"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Pushup Legends"
+  },
+  "mac": {
+    "icon": "public/pwa-512x512.png",
+    "category": "public.app-category.healthcare-fitness",
+    "target": [
+      {
+        "target": "dmg",
+        "arch": ["arm64", "x64"]
+      }
+    ],
+    "artifactName": "PushupLegends-macOS-${arch}.dmg",
+    "extendInfo": {
+      "NSCameraUsageDescription": "Pushup Legends uses your camera locally with AI to count push-up repetitions."
+    }
+  },
+  "dmg": {
+    "title": "Pushup Legends"
+  }
+}
