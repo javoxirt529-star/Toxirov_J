@@ -1,0 +1,110 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install web dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web app (dist/)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+        run: npm run build
+
+      - name: Install Capacitor temporarily (keeps package.json clean)
+        run: npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Generate Android project and sync dist/
+        run: |
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+
+      - name: Add Android camera permission and app icon
+        run: |
+          python3 - <<'EOF'
+          import xml.etree.ElementTree as ET
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(manifest_path)
+          root = tree.getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+
+          def has_perm(name):
+              return any(el.get(ns + "name") == name for el in root.findall("uses-permission"))
+
+          for perm in ["android.permission.INTERNET", "android.permission.CAMERA"]:
+              if not has_perm(perm):
+                  el = ET.Element("uses-permission")
+                  el.set(ns + "name", perm)
+                  root.insert(0, el)
+
+          if not any(el.get(ns + "name") == "android.hardware.camera" for el in root.findall("uses-feature")):
+              feat = ET.Element("uses-feature")
+              feat.set(ns + "name", "android.hardware.camera")
+              feat.set(ns + "required", "false")
+              root.insert(0, feat)
+
+          tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+          EOF
+
+          if [ -f public/pwa-512x512.png ]; then
+            for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+              mkdir -p "android/app/src/main/res/$dir"
+              cp public/pwa-512x512.png "android/app/src/main/res/$dir/ic_launcher.png"
+              cp public/pwa-512x512.png "android/app/src/main/res/$dir/ic_launcher_round.png"
+            done
+          fi
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/PushupLegends-Android.apk
+          ls -lh out/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PushupLegends-Android-APK
+          path: out/PushupLegends-Android.apk
+          retention-days: 30
+
+      - name: Attach APK to GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/PushupLegends-Android.apk
