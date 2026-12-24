@@ -29,7 +29,7 @@ export interface DemoDropInventoryItem {
   acquired_at: string;
 }
 
-export const OWNER_EMAIL = 'javoxirt529@gmail.com';
+export const OWNER_EMAIL = 'javoxirt524@gmail.com';
 
 export function isOwnerEmail(email: string | null | undefined): boolean {
   return Boolean(email && email.trim().toLowerCase() === OWNER_EMAIL);

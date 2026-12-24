@@ -270,7 +270,17 @@ export default function App() {
           {page === 'dailyrewards' && <DailyRewards refresh={loadUser} />}
           {page === 'missions' && <Missions profile={profile} refresh={loadUser} />}
           {page === 'achievements' && <Achievements profile={profile} />}
-          {page === 'profile' && <ProfilePage profile={profile} wallet={wallet} refresh={loadUser} onSignOut={handleSignOut} />}
+          {page === 'profile' && (
+            <ProfilePage
+              profile={profile}
+              wallet={wallet}
+              userEmail={userEmail}
+              isAdmin={isAdmin}
+              onOpenAdmin={() => navigate('admin')}
+              refresh={loadUser}
+              onSignOut={handleSignOut}
+            />
+          )}
           {page === 'admin' && isAdmin && <Admin />}
         </main>
       </div>

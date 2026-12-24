@@ -129,7 +129,7 @@ set search_path = public, auth
 as $$
   select coalesce(
     (
-      select (p.is_admin = true and lower(coalesce(u.email, '')) = 'javoxirt529@gmail.com')
+      select (p.is_admin = true and lower(coalesce(u.email, '')) = 'javoxirt524@gmail.com')
       from public.profiles p
       join auth.users u on u.id = p.id
       where p.id = auth.uid()
