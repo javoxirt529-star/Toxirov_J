@@ -245,35 +245,37 @@ export default function App() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-[#0D0E12]/95 border-b border-white/[0.07] flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('home')}
-            className="flex items-center gap-2.5 min-w-0"
-          >
-            <BrandCrest size={28} />
-            <span className="font-display text-xl font-extrabold uppercase tracking-wide text-[#F5F2EB] leading-none truncate">
-              Pushup Legends
-            </span>
-          </button>
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#14161D] border border-white/[0.08] font-mono text-xs font-bold tabular-nums">
-              <CurrencyIcon size={15} />
-              {(wallet?.balance ?? 0).toLocaleString()}
-            </div>
+        <header className="lg:hidden sticky top-0 z-30 pt-[var(--safe-top)] bg-[#0D0E12]/95 border-b border-white/[0.07] backdrop-blur-sm">
+          <div className="h-13 px-3 sm:px-4 flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => navigate('profile')}
-              aria-label={t('nav.profile')}
-              className="rounded-full focus:outline-none cursor-pointer"
+              onClick={() => navigate('home')}
+              className="flex items-center gap-2 min-w-0"
             >
-              <AvatarCircle avatarId={profile.avatar_id} size="sm" />
+              <BrandCrest size={26} />
+              <span className="font-display text-lg sm:text-xl font-extrabold uppercase tracking-wide text-[#F5F2EB] leading-none truncate">
+                Pushup Legends
+              </span>
             </button>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-[#14161D] border border-white/[0.08] font-mono text-xs font-bold tabular-nums">
+                <CurrencyIcon size={14} />
+                {(wallet?.balance ?? 0).toLocaleString()}
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('profile')}
+                aria-label={t('nav.profile')}
+                className="rounded-full focus:outline-none cursor-pointer"
+              >
+                <AvatarCircle avatarId={profile.avatar_id} size="sm" />
+              </button>
+            </div>
           </div>
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 py-6 pb-24 lg:pb-10">
+        <main className="flex-1 w-full max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-10 py-4 sm:py-6 pb-[calc(5.25rem+var(--safe-bottom))] lg:pb-10">
           <OfflineBanner />
           <InstallPrompt />
 

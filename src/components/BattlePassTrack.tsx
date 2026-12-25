@@ -95,8 +95,7 @@ export function BattlePassTrack({
       <div
         ref={scrollerRef}
         data-testid="bp-horizontal-track"
-        className="flex flex-row overflow-x-auto snap-x snap-mandatory gap-3 pb-4 pt-2 px-1 scroll-smooth"
-        style={{ scrollbarWidth: 'thin', scrollbarColor: '#FF5C1A #111318' }}
+        className="flex flex-row overflow-x-auto no-scrollbar sm:pb-4 snap-x snap-mandatory gap-2.5 sm:gap-3 pb-2 pt-2 px-0.5 sm:px-1 scroll-smooth"
       >
         {rewards.map((r, idx) => {
           const unlocked = currentLevel >= r.level && (track === 'free' || isPremium);

@@ -105,16 +105,16 @@ export function Ranking({ profile }: Props) {
   const top3 = rows.slice(0, 3);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
             {t('ranking.title')}
           </h1>
-          <p className="text-sm text-[#9398A6] mt-2">{t('ranking.subtitle')}</p>
+          <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5">{t('ranking.subtitle')}</p>
         </div>
 
-        <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] w-fit">
+        <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] w-fit max-w-full overflow-x-auto no-scrollbar">
           {([
             { id: 'all', label: t('ranking.all') },
             { id: 'week', label: t('ranking.weekly') },
@@ -124,7 +124,7 @@ export function Ranking({ profile }: Props) {
               key={item.id}
               type="button"
               onClick={() => setPeriod(item.id)}
-              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 sm:px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 period === item.id ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
               }`}
             >
@@ -142,7 +142,7 @@ export function Ranking({ profile }: Props) {
 
       {/* Top 3 Podium with Anime Avatars */}
       {!loading && top3.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
           {top3.map((r, idx) => {
             const info = getLevelInfo(r.xp);
             const rank = getRank(info.level);
@@ -152,11 +152,11 @@ export function Ranking({ profile }: Props) {
             return (
               <div
                 key={r.user_id}
-                className={`rounded-2xl bg-[#111318] border p-6 flex flex-col items-center text-center ${
+                className={`rounded-2xl bg-[#111318] border p-4 sm:p-6 flex md:flex-col items-center md:text-center gap-3.5 md:gap-0 ${
                   isFirst ? 'border-[#EAB308]/50' : 'border-white/[0.08]'
                 }`}
               >
-                <div className="relative mb-3">
+                <div className="relative shrink-0 md:mb-3">
                   <AvatarCircle avatarId={r.avatar_id} size="lg" selected={isFirst} />
                   <span
                     className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full border-2 border-[#111318] flex items-center justify-center"
@@ -165,21 +165,23 @@ export function Ranking({ profile }: Props) {
                     {isFirst ? <Crown className="w-3.5 h-3.5" /> : <Trophy className="w-3 h-3" />}
                   </span>
                 </div>
-                <div className="font-mono text-xs uppercase tracking-wider" style={{ color: accent }}>
-                  #{idx + 1} · {rank.tier}
-                </div>
-                <div className="font-display text-3xl font-extrabold uppercase text-[#F5F2EB] mt-1 leading-tight">
-                  {r.full_name}
-                </div>
-                <div className="font-mono text-xs text-[#9398A6]">@{r.username}</div>
-                <div className="mt-4 pt-4 border-t border-white/[0.06] w-full grid grid-cols-2 gap-2 font-mono tabular-nums">
-                  <div>
-                    <div className="text-[10px] text-[#6E7382]">XP</div>
-                    <div className="text-base font-bold text-[#FF8047]">{r.xp.toLocaleString()}</div>
+                <div className="min-w-0 flex-1 md:w-full text-left md:text-center">
+                  <div className="font-mono text-[11px] sm:text-xs uppercase tracking-wider" style={{ color: accent }}>
+                    #{idx + 1} · {rank.tier}
                   </div>
-                  <div>
-                    <div className="text-[10px] text-[#6E7382]">{t('ranking.colPushups')}</div>
-                    <div className="text-base font-bold text-[#F5F2EB]">{r.pushups.toLocaleString()}</div>
+                  <div className="font-display text-2xl sm:text-3xl font-extrabold uppercase text-[#F5F2EB] mt-0.5 leading-tight truncate">
+                    {r.full_name}
+                  </div>
+                  <div className="font-mono text-[11px] sm:text-xs text-[#9398A6] truncate">@{r.username}</div>
+                  <div className="mt-2.5 md:mt-4 pt-2.5 md:pt-4 border-t border-white/[0.06] w-full grid grid-cols-2 gap-2 font-mono tabular-nums">
+                    <div>
+                      <div className="text-[10px] text-[#6E7382]">XP</div>
+                      <div className="text-sm sm:text-base font-bold text-[#FF8047] whitespace-nowrap">{r.xp.toLocaleString()}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-[#6E7382]">{t('ranking.colPushups')}</div>
+                      <div className="text-sm sm:text-base font-bold text-[#F5F2EB] whitespace-nowrap">{r.pushups.toLocaleString()}</div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -190,22 +192,22 @@ export function Ranking({ profile }: Props) {
 
       {/* Full Table */}
       <div className="rounded-2xl bg-[#111318] border border-white/[0.08] overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.07] text-[11px] font-mono uppercase tracking-wider text-[#6E7382]">
-                <th className="py-3.5 px-5">#</th>
-                <th className="py-3.5 px-4">{t('ranking.colPlayer')}</th>
-                <th className="py-3.5 px-4">{t('ranking.colLevel')}</th>
-                <th className="py-3.5 px-4 text-right">{t('ranking.colPushups')}</th>
-                <th className="py-3.5 px-5 text-right">XP</th>
+              <tr className="border-b border-white/[0.07] text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-[#6E7382]">
+                <th className="py-3 px-3 sm:px-5 w-8">#</th>
+                <th className="py-3 px-2 sm:px-4">{t('ranking.colPlayer')}</th>
+                <th className="py-3 px-2 sm:px-4 text-right sm:text-left whitespace-nowrap">{t('ranking.colLevel')}</th>
+                <th className="hidden sm:table-cell py-3 px-4 text-right whitespace-nowrap">{t('ranking.colPushups')}</th>
+                <th className="py-3 px-3 sm:px-5 text-right whitespace-nowrap">XP</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
               {loading
                 ? Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i}>
-                      <td colSpan={5} className="py-4 px-5">
+                      <td colSpan={5} className="py-4 px-4">
                         <div className="h-5 rounded bg-white/[0.05] animate-pulse" />
                       </td>
                     </tr>
@@ -218,32 +220,32 @@ export function Ranking({ profile }: Props) {
                         key={r.user_id}
                         className={`transition-colors ${me ? 'bg-[#FF5C1A]/10' : 'hover:bg-white/[0.02]'}`}
                       >
-                        <td className="py-3.5 px-5 font-mono text-sm font-bold tabular-nums text-[#9398A6]">
+                        <td className="py-2.5 sm:py-3.5 px-3 sm:px-5 font-mono text-xs sm:text-sm font-bold tabular-nums text-[#9398A6]">
                           {idx + 1}
                         </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            <AvatarCircle avatarId={r.avatar_id} size="sm" selected={me} />
-                            <div>
-                              <div className="font-semibold text-sm text-[#F5F2EB]">
+                        <td className="py-2.5 sm:py-3 px-2 sm:px-4 max-w-[165px] sm:max-w-none">
+                          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                            <AvatarCircle avatarId={r.avatar_id} size="sm" selected={me} className="shrink-0" />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-xs sm:text-sm text-[#F5F2EB] truncate">
                                 {r.full_name}{' '}
                                 {me && (
-                                  <span className="text-[#FF8047] font-mono text-xs">
+                                  <span className="text-[#FF8047] font-mono text-[10px] sm:text-xs">
                                     ({t('common.you')})
                                   </span>
                                 )}
                               </div>
-                              <div className="font-mono text-xs text-[#6E7382]">@{r.username}</div>
+                              <div className="font-mono text-[10px] sm:text-xs text-[#6E7382] truncate">@{r.username}</div>
                             </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-[#C4C8D4] tabular-nums">
+                        <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 font-mono text-[11px] sm:text-xs text-[#C4C8D4] tabular-nums whitespace-nowrap text-right sm:text-left">
                           LVL {lvl}
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-sm text-[#F5F2EB] text-right tabular-nums">
+                        <td className="hidden sm:table-cell py-3.5 px-4 font-mono text-sm text-[#F5F2EB] text-right tabular-nums whitespace-nowrap">
                           {r.pushups.toLocaleString()}
                         </td>
-                        <td className="py-3.5 px-5 font-mono text-sm font-bold text-[#FF8047] text-right tabular-nums">
+                        <td className="py-2.5 sm:py-3.5 px-3 sm:px-5 font-mono text-xs sm:text-sm font-bold text-[#FF8047] text-right tabular-nums whitespace-nowrap">
                           {r.xp.toLocaleString()}
                         </td>
                       </tr>

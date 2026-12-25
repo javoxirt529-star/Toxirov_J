@@ -116,26 +116,26 @@ export function DailyRewards({ refresh }: Props) {
   const days = Array.from({ length: 28 }, (_, i) => windowStart + i);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <div>
-        <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
           {t('dailyRewards.title')}
         </h1>
-        <p className="text-sm text-[#9398A6] mt-2">
+        <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5">
           {t('dailyRewards.subtitle')}
         </p>
       </div>
 
       {/* Hero Claim Card */}
-      <section className="rounded-2xl bg-[#111318] border border-white/[0.08] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center gap-6">
-        <div className="flex items-center gap-5">
-          <div className="w-16 h-16 rounded-2xl bg-[#FF5C1A]/12 border border-[#FF5C1A]/35 flex items-center justify-center shrink-0">
-            <Flame className="w-8 h-8 text-[#FF5C1A]" />
+      <section className="rounded-2xl bg-[#111318] border border-white/[0.08] p-4 sm:p-8 flex flex-col lg:flex-row lg:items-center gap-4 sm:gap-6">
+        <div className="flex items-center gap-3.5 sm:gap-5">
+          <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-[#FF5C1A]/12 border border-[#FF5C1A]/35 flex items-center justify-center shrink-0">
+            <Flame className="w-6 h-6 sm:w-8 sm:h-8 text-[#FF5C1A]" />
           </div>
           <div>
-            <div className="font-mono text-xs uppercase tracking-wider text-[#9398A6]">{t('dailyRewards.streak')}</div>
-            <div className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none tabular-nums">
-              {streakDay} <span className="text-2xl text-[#6E7382]">{t('dailyRewards.days')}</span>
+            <div className="font-mono text-[11px] sm:text-xs uppercase tracking-wider text-[#9398A6]">{t('dailyRewards.streak')}</div>
+            <div className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none tabular-nums">
+              {streakDay} <span className="text-lg sm:text-2xl text-[#6E7382]">{t('dailyRewards.days')}</span>
             </div>
           </div>
         </div>

@@ -500,20 +500,20 @@ export function Duels({ profile, wallet, refresh, onCurrencyGain }: Props) {
   // Lobby View
   if (!duel) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5 sm:space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
               {t('duels.title')}
             </h1>
-            <p className="text-sm text-[#9398A6] mt-2">{t('duels.subtitle')}</p>
+            <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5">{t('duels.subtitle')}</p>
           </div>
 
-          <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#111318] border border-white/[0.08] self-start sm:self-auto">
+          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#111318] border border-white/[0.08] self-start sm:self-auto">
             <AvatarCircle avatarId={profile.avatar_id} size="sm" />
-            <div className="text-left">
-              <div className="text-xs font-bold text-[#F5F2EB] leading-tight">{profile.full_name}</div>
-              <div className="text-[10px] font-mono text-[#EAB308]">
+            <div className="text-left min-w-0">
+              <div className="text-xs font-bold text-[#F5F2EB] leading-tight truncate">{profile.full_name}</div>
+              <div className="text-[10px] font-mono text-[#EAB308] whitespace-nowrap">
                 LVL {info.level} · {tierLabel}
               </div>
             </div>
@@ -521,26 +521,26 @@ export function Duels({ profile, wallet, refresh, onCurrencyGain }: Props) {
         </div>
 
         {/* Fair Tier Rep & Stake Settings Bar (applies to BOTH Global & 1v1!) */}
-        <div className="rounded-2xl bg-[#111318] border border-white/[0.09] p-5 sm:p-6 space-y-5">
+        <div className="rounded-2xl bg-[#111318] border border-white/[0.09] p-4 sm:p-6 space-y-4 sm:space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-mono uppercase tracking-wider text-[#FF8047] font-bold">
+            <span className="text-[11px] sm:text-xs font-mono uppercase tracking-wider text-[#FF8047] font-bold">
               {t('duels.tierLabel')}: {tierLabel} (LVL {tier.minLevel}–{tier.maxLevel})
             </span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#EAB308] tabular-nums">
-              <CurrencyIcon size={14} /> {balance.toLocaleString()} YADRO
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-mono text-[#EAB308] tabular-nums whitespace-nowrap">
+              <CurrencyIcon size={13} /> {balance.toLocaleString()} YADRO
             </span>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-5">
+          <div className="grid md:grid-cols-2 gap-4 sm:gap-5">
             <div className="space-y-2">
-              <div className="text-xs font-mono text-[#9398A6] uppercase">{t('duels.repsLabel')}</div>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="text-[11px] sm:text-xs font-mono text-[#9398A6] uppercase">{t('duels.repsLabel')}</div>
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {tier.reps.map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setTargetReps(n)}
-                    className={`min-h-[46px] rounded-xl border font-mono text-base font-bold tabular-nums transition-colors cursor-pointer ${
+                    className={`min-h-[42px] sm:min-h-[46px] px-1 rounded-xl border font-mono text-sm sm:text-base font-bold tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
                       targetReps === n
                         ? 'bg-[#FF5C1A] border-[#FF5C1A] text-[#09090B]'
                         : 'bg-[#171A22] border-white/[0.08] text-[#C4C8D4] hover:border-white/25'
@@ -553,8 +553,8 @@ export function Duels({ profile, wallet, refresh, onCurrencyGain }: Props) {
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-mono text-[#9398A6] uppercase">{t('duels.stakeLabel')}</div>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="text-[11px] sm:text-xs font-mono text-[#9398A6] uppercase">{t('duels.stakeLabel')}</div>
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {tier.stakes.map((n) => {
                   const locked = n > balance;
                   return (
@@ -564,7 +564,7 @@ export function Duels({ profile, wallet, refresh, onCurrencyGain }: Props) {
                       disabled={locked}
                       onClick={() => setStake(n)}
                       title={locked ? t('duels.noBalance') : undefined}
-                      className={`min-h-[46px] rounded-xl border font-mono text-sm font-bold tabular-nums inline-flex items-center justify-center gap-1 transition-colors ${
+                      className={`min-h-[42px] sm:min-h-[46px] px-1 rounded-xl border font-mono text-xs sm:text-sm font-bold tabular-nums inline-flex items-center justify-center transition-colors whitespace-nowrap ${
                         stake === n
                           ? 'bg-[#EAB308] border-[#EAB308] text-[#09090B]'
                           : locked
@@ -584,38 +584,38 @@ export function Duels({ profile, wallet, refresh, onCurrencyGain }: Props) {
         {/* Two Primary Modes: Prominent GLOBAL ONLINE + 1v1 FRIEND */}
         <div className="grid lg:grid-cols-12 gap-6 items-stretch">
           {/* Global Online Matchmaking HERO Card */}
-          <div className="lg:col-span-7 rounded-3xl bg-gradient-to-br from-[#1B1726] via-[#131826] to-[#0F1320] border border-[#FF5C1A]/45 p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-xl">
-            <div className="space-y-4">
+          <div className="lg:col-span-7 rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#1B1726] via-[#131826] to-[#0F1320] border border-[#FF5C1A]/45 p-4 sm:p-8 flex flex-col justify-between gap-4 sm:gap-6 shadow-xl">
+            <div className="space-y-3 sm:space-y-4">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-[#FF5C1A]/15 border border-[#FF5C1A]/40 flex items-center justify-center text-[#FF5C1A]">
-                  <Globe className="w-6 h-6" />
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-[#FF5C1A]/15 border border-[#FF5C1A]/40 flex items-center justify-center text-[#FF5C1A] shrink-0">
+                  <Globe className="w-5 h-5 sm:w-6 sm:h-6" />
                 </div>
-                <div>
-                  <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+                <div className="min-w-0">
+                  <h2 className="font-display text-2xl sm:text-4xl font-extrabold uppercase text-[#F5F2EB] leading-none">
                     {t('duels.globalTitle')}
                   </h2>
                   <p className="text-xs sm:text-sm text-[#9CA3AF] mt-1">{t('duels.globalDesc')}</p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 pt-2 font-mono text-xs text-[#C4C8D4] tabular-nums">
-                <span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 font-mono text-[11px] sm:text-xs text-[#C4C8D4] tabular-nums">
+                <span className="whitespace-nowrap">
                   {t('duels.target')}: <b className="text-[#F5F2EB]">{targetReps}</b>
                 </span>
                 <span className="text-white/20">·</span>
-                <span className="inline-flex items-center gap-1 text-[#EAB308]">
+                <span className="inline-flex items-center gap-1 text-[#EAB308] whitespace-nowrap">
                   <CurrencyIcon size={13} />
                   {stake === 0 ? t('common.free') : `${stake * 2} ${t('duels.rewardPot')}`}
                 </span>
                 <span className="text-white/20">·</span>
-                <span className="text-[#38BDF8]">
+                <span className="text-[#38BDF8] whitespace-nowrap">
                   {t('duels.fairRange')} LVL {tier.minLevel}–{tier.maxLevel}
                 </span>
               </div>
             </div>
 
             {searching ? (
-              <div className="rounded-2xl bg-black/40 border border-[#FF5C1A]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="rounded-2xl bg-black/40 border border-[#FF5C1A]/35 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div className="flex items-center gap-3">
                   <Loader2 className="w-6 h-6 text-[#FF5C1A] animate-spin shrink-0" />
                   <div>
@@ -637,9 +637,9 @@ export function Duels({ profile, wallet, refresh, onCurrencyGain }: Props) {
                 type="button"
                 disabled={busy}
                 onClick={handleGlobalMatch}
-                className="w-full min-h-[56px] rounded-2xl bg-[#FF5C1A] hover:bg-[#FF7036] disabled:opacity-60 text-[#09090B] font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2.5 transition-transform active:scale-[0.99] cursor-pointer shadow-lg shadow-[#FF5C1A]/25"
+                className="w-full min-h-[50px] sm:min-h-[56px] rounded-2xl bg-[#FF5C1A] hover:bg-[#FF7036] disabled:opacity-60 text-[#09090B] font-display text-xl sm:text-3xl font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.99] cursor-pointer shadow-lg shadow-[#FF5C1A]/25"
               >
-                <Globe className="w-6 h-6" />
+                <Globe className="w-5 h-5 sm:w-6 sm:h-6" />
                 {t('duels.globalBtn')}
               </button>
             )}
@@ -715,17 +715,17 @@ export function Duels({ profile, wallet, refresh, onCurrencyGain }: Props) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-4xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl sm:text-4xl font-extrabold uppercase text-[#F5F2EB] leading-none truncate">
             {duel.is_global ? `${t('duels.globalTitle')}` : `Duel #${duel.code}`}
           </h1>
-          <div className="text-xs font-mono text-[#9398A6] mt-1 flex items-center gap-2">
-            <span>
+          <div className="text-[11px] sm:text-xs font-mono text-[#9398A6] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="whitespace-nowrap">
               {t('duels.target')}: {duel.target_reps} push-up
             </span>
             <span className="text-white/20">·</span>
-            <span className="inline-flex items-center gap-1 text-[#EAB308]">
+            <span className="inline-flex items-center gap-1 text-[#EAB308] whitespace-nowrap">
               <CurrencyIcon size={13} /> {duel.stake * 2} {t('duels.rewardPot')}
             </span>
           </div>

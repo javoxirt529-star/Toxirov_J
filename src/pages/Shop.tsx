@@ -261,34 +261,34 @@ export function Shop({ wallet, refresh }: Props) {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
             {t('shop.title')}
           </h1>
-          <p className="text-sm text-[#9398A6] mt-2 font-mono tabular-nums">
+          <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5 font-mono tabular-nums">
             {drops.length} sanduq · {products.length} mahsulot · {items.length} skelet skini
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#111318] border border-white/[0.08]">
-            <CurrencyIcon size={18} />
-            <div className="leading-none">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-[#111318] border border-white/[0.08]">
+            <CurrencyIcon size={17} />
+            <div className="leading-none min-w-0">
               <div className="text-[10px] font-mono text-[#9398A6]">YADRO</div>
-              <div className="font-mono text-base font-bold text-[#F5F2EB] tabular-nums mt-0.5">
+              <div className="font-mono text-sm sm:text-base font-bold text-[#F5F2EB] tabular-nums mt-0.5 truncate">
                 {yadroBalance.toLocaleString()}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#111318] border border-white/[0.08]">
-            <Coins className="w-4 h-4 text-[#FBBF24]" />
-            <div className="leading-none">
+          <div className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-[#111318] border border-white/[0.08]">
+            <Coins className="w-4 h-4 text-[#FBBF24] shrink-0" />
+            <div className="leading-none min-w-0">
               <div className="text-[10px] font-mono text-[#9398A6]">TANGA</div>
-              <div className="font-mono text-base font-bold text-[#F5F2EB] tabular-nums mt-0.5">
+              <div className="font-mono text-sm sm:text-base font-bold text-[#F5F2EB] tabular-nums mt-0.5 truncate">
                 {coinsBalance.toLocaleString()}
               </div>
             </div>
@@ -297,8 +297,8 @@ export function Shop({ wallet, refresh }: Props) {
       </div>
 
       {/* Primary Section Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto max-w-full">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto no-scrollbar max-w-full">
           {([
             { id: 'drops', label: `Droplar (${drops.length})` },
             { id: 'products', label: `Do‘kon (${products.length})` },
@@ -312,7 +312,7 @@ export function Shop({ wallet, refresh }: Props) {
                 setTab(item.id);
                 setVisibleLimit(item.id === 'inventory' ? 48 : 24);
               }}
-              className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-3 sm:px-4 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 tab === item.id ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
               }`}
             >
@@ -327,7 +327,7 @@ export function Shop({ wallet, refresh }: Props) {
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setVisibleLimit(24); }}
             placeholder="Skin qidirish..."
-            className="px-3.5 py-2 rounded-lg bg-[#111318] border border-white/[0.08] focus:border-[#FF5C1A] outline-none text-xs text-[#F5F2EB] placeholder:text-[#6E7382] w-48"
+            className="w-full sm:w-48 px-3.5 py-2 rounded-lg bg-[#111318] border border-white/[0.08] focus:border-[#FF5C1A] outline-none text-xs text-[#F5F2EB] placeholder:text-[#6E7382]"
           />
         )}
       </div>
@@ -367,7 +367,7 @@ export function Shop({ wallet, refresh }: Props) {
                   key={chest.id}
                   className="flex flex-col rounded-2xl bg-[#111318] border border-white/[0.08] overflow-hidden"
                 >
-                  <div className="relative h-56 bg-[#09090B] overflow-hidden">
+                  <div className="relative h-44 sm:h-56 bg-[#09090B] overflow-hidden">
                     <img
                       src={getDropChestImage(chest.image_key)}
                       alt={chest.name}
@@ -467,7 +467,7 @@ export function Shop({ wallet, refresh }: Props) {
             </span>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setProductCat('all')}
@@ -557,7 +557,7 @@ export function Shop({ wallet, refresh }: Props) {
       {/* EXISTING 100 SKELETON SKINS TAB */}
       {tab === 'shop' && (
         <>
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => { setRarityFilter('all'); setVisibleLimit(24); }}

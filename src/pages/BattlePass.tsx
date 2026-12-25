@@ -227,27 +227,27 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
   const visibleRewards = rewards.slice(clampedPage * PAGE_SIZE, (clampedPage + 1) * PAGE_SIZE);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-4">
         <div>
-          <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
             {t('battlepass.title')}
           </h1>
-          <p className="text-sm text-[#9398A6] mt-2">
+          <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5">
             {t('battlepass.subtitle')}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6]">
-          <Sparkles className="w-4 h-4 text-[#EC4899]" />
+        <div className="flex items-center gap-1.5 text-xs font-mono text-[#9398A6]">
+          <Sparkles className="w-4 h-4 text-[#EC4899] shrink-0" />
           <span>500-daraja:</span>
           <span className="text-[#F472B6] font-bold">MYTHIC</span>
         </div>
       </div>
 
       {/* Season Progress Hero */}
-      <section className="relative overflow-hidden rounded-2xl bg-[#111318] border border-white/[0.08] p-6 sm:p-7">
+      <section className="relative overflow-hidden rounded-2xl bg-[#111318] border border-white/[0.08] p-4 sm:p-7">
         <div className="pointer-events-none absolute -right-24 -top-24 w-72 h-72 rounded-full bg-[#EAB308]/10 blur-3xl" />
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center gap-6">
@@ -313,12 +313,12 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
       </section>
 
       {/* Track Switch + Tier Range Jump */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] w-fit">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 sm:inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] w-full sm:w-fit">
           <button
             type="button"
             onClick={() => setTrack('free')}
-            className={`px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${
+            className={`px-3 sm:px-4 py-2 rounded-md text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer ${
               track === 'free' ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
             }`}
           >
@@ -327,16 +327,16 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
           <button
             type="button"
             onClick={() => setTrack('premium')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-md text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer ${
               track === 'premium' ? 'bg-[#EAB308] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
             }`}
           >
-            {!isPremium && <Lock className="w-3.5 h-3.5" />}
+            {!isPremium && <Lock className="w-3.5 h-3.5 shrink-0" />}
             {t('battlepass.premiumTrack')}
           </button>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto">
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto no-scrollbar max-w-full">
           {Array.from({ length: totalPages }, (_, i) => {
             const start = i * PAGE_SIZE + 1;
             const end = Math.min(TOTAL_LEVELS, (i + 1) * PAGE_SIZE);
@@ -346,7 +346,7 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
                 key={i}
                 type="button"
                 onClick={() => setPageIdx(i)}
-                className={`px-2.5 py-1.5 rounded-md font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums transition-colors ${
+                className={`px-2.5 py-1.5 rounded-md font-mono text-[11px] font-semibold whitespace-nowrap shrink-0 tabular-nums transition-colors cursor-pointer ${
                   active ? 'bg-white/12 text-[#F5F2EB]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
                 }`}
               >

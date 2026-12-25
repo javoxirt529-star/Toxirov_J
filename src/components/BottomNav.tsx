@@ -56,7 +56,7 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D0E12]/95 border-t border-white/[0.08] pb-[var(--safe-bottom)]"
         aria-label="Mobil navigatsiya"
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="grid grid-cols-5 h-[60px]">
           {MAIN_TABS.map(({ id, key, Icon }) => {
             const active = page === id;
             return (
@@ -64,24 +64,24 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
                 key={id}
                 type="button"
                 onClick={() => go(id)}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                className={`min-w-0 px-0.5 flex flex-col items-center justify-center gap-0.5 text-[10px] sm:text-[11px] leading-tight font-medium transition-colors ${
                   active ? 'text-[#FF5C1A]' : 'text-[#9398A6]'
                 }`}
               >
-                <Icon className="w-5 h-5" />
-                <span className="truncate max-w-[68px]">{t(key)}</span>
+                <Icon className="w-[19px] h-[19px] shrink-0" />
+                <span className="truncate w-full text-center px-0.5">{t(key)}</span>
               </button>
             );
           })}
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+            className={`min-w-0 px-0.5 flex flex-col items-center justify-center gap-0.5 text-[10px] sm:text-[11px] leading-tight font-medium transition-colors ${
               isMoreActive ? 'text-[#FF5C1A]' : 'text-[#9398A6]'
             }`}
           >
-            <MoreHorizontal className="w-5 h-5" />
-            <span>{t('common.menu')}</span>
+            <MoreHorizontal className="w-[19px] h-[19px] shrink-0" />
+            <span className="truncate w-full text-center px-0.5">{t('common.menu')}</span>
           </button>
         </div>
       </nav>
@@ -89,11 +89,11 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
       {open && (
         <div className="lg:hidden fixed inset-0 z-50 bg-black/75 flex items-end" onClick={() => setOpen(false)}>
           <div
-            className="w-full bg-[#111318] border-t border-white/10 rounded-t-2xl p-5 pb-[calc(1.25rem+var(--safe-bottom))]"
+            className="w-full bg-[#111318] border-t border-white/10 rounded-t-2xl p-4 sm:p-5 pb-[calc(1.25rem+var(--safe-bottom))]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-4">
-              <span className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">{t('common.sections')}</span>
+            <div className="flex items-center justify-between mb-3.5">
+              <span className="font-display text-xl sm:text-2xl font-bold uppercase text-[#F5F2EB]">{t('common.sections')}</span>
               <button
                 type="button"
                 aria-label={t('common.close')}
@@ -103,7 +103,7 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               {MORE_ITEMS.map(({ id, key, Icon }) => {
                 const active = page === id;
                 return (
@@ -111,14 +111,14 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
                     key={id}
                     type="button"
                     onClick={() => go(id)}
-                    className={`flex items-center gap-3 p-3.5 rounded-lg border text-sm font-medium text-left transition-colors ${
+                    className={`min-w-0 flex items-center gap-2.5 p-3 rounded-xl border text-[13px] font-medium text-left transition-colors ${
                       active
                         ? 'bg-[#FF5C1A]/12 border-[#FF5C1A]/40 text-[#F5F2EB]'
                         : 'bg-[#171A22] border-white/[0.07] text-[#9398A6] hover:text-[#F5F2EB]'
                     }`}
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#FF5C1A]' : ''}`} />
-                    <span className="truncate">{t(key)}</span>
+                    <span className="leading-tight line-clamp-2">{t(key)}</span>
                   </button>
                 );
               })}
@@ -126,7 +126,7 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
                 <button
                   type="button"
                   onClick={() => go('admin')}
-                  className={`flex items-center gap-3 p-3.5 rounded-lg border text-sm font-medium text-left transition-colors col-span-2 ${
+                  className={`flex items-center gap-2.5 p-3 rounded-xl border text-[13px] font-medium text-left transition-colors col-span-2 ${
                     page === 'admin'
                       ? 'bg-[#FF5C1A]/12 border-[#FF5C1A]/40 text-[#F5F2EB]'
                       : 'bg-[#171A22] border-white/[0.07] text-[#9398A6] hover:text-[#F5F2EB]'

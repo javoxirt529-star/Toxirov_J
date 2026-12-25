@@ -181,12 +181,12 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
             {t('battles.title')}
           </h1>
-          <p className="text-sm text-[#9398A6] mt-2 font-mono tabular-nums">
+          <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5 font-mono tabular-nums">
             {REALMS.length} {t('battles.maps')} · {totalDefeated} / {BOSSES.length} {t('battles.defeated')} · LVL {info.level}
           </p>
         </div>
@@ -247,7 +247,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
       {/* 10 Realm Map Selector Strip (horizontal scrollable) */}
       <div
         ref={realmStripRef}
-        className="flex flex-row gap-3 overflow-x-auto snap-x snap-mandatory pb-2"
+        className="flex flex-row gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1"
       >
         {REALMS.map((realm: ArenaRealm) => {
           const unlocked = isRealmUnlocked(realm, info.level, profile.completed);
@@ -260,7 +260,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
               data-realm-id={realm.id}
               type="button"
               onClick={() => goToRealm(realm.id)}
-              className={`snap-start shrink-0 w-[235px] sm:w-[250px] group relative overflow-hidden rounded-xl border text-left transition-all cursor-pointer ${
+              className={`snap-start shrink-0 w-[205px] sm:w-[250px] group relative overflow-hidden rounded-xl border text-left transition-all cursor-pointer ${
                 isActive
                   ? 'border-white/40 bg-[#171A22] ring-1'
                   : unlocked
@@ -324,7 +324,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
       {viewMode === 'map' ? (
         <div className="space-y-4">
           {/* Interactive Campaign Map Canvas */}
-          <div className="relative rounded-2xl overflow-hidden border border-white/[0.1] bg-[#0B0C10] aspect-[16/10] sm:aspect-[16/9] lg:aspect-[21/10] min-h-[340px]">
+          <div className="relative rounded-2xl overflow-hidden border border-white/[0.1] bg-[#0B0C10] aspect-[4/3] sm:aspect-[16/9] lg:aspect-[21/10] min-h-[260px] sm:min-h-[340px]">
             <img
               src={activeRealm.mapUrl}
               alt={activeRealm.name}
@@ -336,14 +336,14 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
             <div className="absolute inset-0 bg-gradient-to-t from-[#09090B]/90 via-transparent to-[#09090B]/55" />
 
             {/* Top Left Realm Title Stamp */}
-            <div className="absolute top-4 left-4 z-10 pointer-events-none">
+            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 pointer-events-none">
               <div
-                className="font-mono text-[10px] font-bold uppercase tracking-[0.2em]"
+                className="font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.16em] sm:tracking-[0.2em]"
                 style={{ color: activeRealm.accent }}
               >
-                {activeRealm.id}-Xarita ({activeRealm.rangeLabel}) · {realmDefeated} / 10 Yengilgan
+                {activeRealm.id}-Xarita ({activeRealm.rangeLabel}) · {realmDefeated}/10
               </div>
-              <div className="font-display text-3xl sm:text-4xl font-extrabold uppercase text-[#F5F2EB] leading-none drop-shadow-lg">
+              <div className="font-display text-2xl sm:text-4xl font-extrabold uppercase text-[#F5F2EB] leading-none drop-shadow-lg">
                 {activeRealm.name}
               </div>
             </div>
@@ -510,7 +510,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
 
           {/* Focused Boss Dossier Card beneath Map */}
           <div className="rounded-2xl bg-[#111318] border border-white/[0.09] overflow-hidden grid md:grid-cols-12 items-stretch">
-            <div className="md:col-span-4 relative aspect-[16/10] md:aspect-auto md:min-h-[200px] bg-[#171A22] overflow-hidden">
+            <div className="md:col-span-4 relative h-44 sm:h-52 md:h-auto md:min-h-[200px] bg-[#171A22] overflow-hidden">
               <img
                 src={getBossArtworkUrl(focusedBoss.artKey)}
                 alt={focusedBoss.name}
@@ -525,9 +525,9 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
               )}
             </div>
 
-            <div className="md:col-span-8 p-5 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="md:col-span-8 p-4 sm:p-6 flex flex-col justify-between gap-3 sm:gap-4">
               <div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono mb-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-mono mb-1">
                   <span style={{ color: activeRealm.accent }} className="font-bold uppercase">
                     {activeRealm.name} · {focusedBoss.stage}/10
                   </span>
@@ -543,31 +543,31 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
                   )}
                 </div>
 
-                <h2 className="font-display text-4xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+                <h2 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
                   {focusedBoss.name}
                 </h2>
                 <div className="text-xs font-semibold text-[#C4C8D4] mt-1">{focusedBoss.title}</div>
-                <p className="text-sm text-[#9398A6] mt-2.5 max-w-2xl">{focusedBoss.lore}</p>
+                <p className="text-xs sm:text-sm text-[#9398A6] mt-2 max-w-2xl">{focusedBoss.lore}</p>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-white/[0.07]">
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-sm tabular-nums">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pt-3 sm:pt-4 border-t border-white/[0.07]">
+                <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-2 sm:gap-x-5 font-mono text-xs sm:text-sm tabular-nums">
                   <div>
-                    <div className="text-[10px] uppercase text-[#6E7382]">{t('battles.hp')}</div>
-                    <div className="font-bold text-[#F5F2EB]">{focusedBoss.hp} rep</div>
+                    <div className="text-[10px] uppercase text-[#6E7382] truncate">{t('battles.hp')}</div>
+                    <div className="font-bold text-[#F5F2EB] whitespace-nowrap">{focusedBoss.hp} rep</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-[#6E7382]">{t('battles.time')}</div>
-                    <div className="font-bold text-[#F5F2EB]">{focusedBoss.timeLimit}s</div>
+                    <div className="text-[10px] uppercase text-[#6E7382] truncate">{t('battles.time')}</div>
+                    <div className="font-bold text-[#F5F2EB] whitespace-nowrap">{focusedBoss.timeLimit}s</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-[#6E7382]">{t('battles.reward')}</div>
-                    <div className="font-bold text-[#FF8047]">+{focusedBoss.xp} XP</div>
+                    <div className="text-[10px] uppercase text-[#6E7382] truncate">{t('battles.reward')}</div>
+                    <div className="font-bold text-[#FF8047] whitespace-nowrap">+{focusedBoss.xp}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-[#6E7382]">YADRO</div>
-                    <div className="font-bold text-[#EAB308] inline-flex items-center gap-1">
-                      <CurrencyIcon size={14} />+{focusedBoss.reward}
+                    <div className="text-[10px] uppercase text-[#6E7382] truncate">YADRO</div>
+                    <div className="font-bold text-[#EAB308] inline-flex items-center gap-1 whitespace-nowrap">
+                      <CurrencyIcon size={13} />+{focusedBoss.reward}
                     </div>
                   </div>
                 </div>
@@ -576,7 +576,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
                   <button
                     type="button"
                     onClick={() => setSelected(focusedBoss)}
-                    className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl text-[#09090B] font-display text-2xl font-extrabold uppercase tracking-wide transition-transform active:scale-95 cursor-pointer hover:brightness-110"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-[#09090B] font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide transition-transform active:scale-95 cursor-pointer hover:brightness-110"
                     style={{ backgroundColor: focusedDone ? '#22C55E' : activeRealm.accent }}
                   >
                     <Swords className="w-5 h-5" />
@@ -954,25 +954,25 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
   return (
     <div className="space-y-5">
       {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#111318] border border-white/[0.08] text-sm font-medium text-[#9398A6] hover:text-[#F5F2EB] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 rounded-lg bg-[#111318] border border-white/[0.08] text-xs sm:text-sm font-medium text-[#9398A6] hover:text-[#F5F2EB] transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
-            {t('battles.viewMap')}
+            <span className="hidden sm:inline">{t('battles.viewMap')}</span>
           </button>
-          <div>
-            <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase" style={{ color: realm.accent }}>
-              <span>{realm.name} · {boss.stage}/10</span>
-              {boss.isRealmBoss && <Crown className="w-3.5 h-3.5 text-[#EAB308]" />}
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono font-bold uppercase truncate" style={{ color: realm.accent }}>
+              <span className="truncate">{realm.name} · {boss.stage}/10</span>
+              {boss.isRealmBoss && <Crown className="w-3.5 h-3.5 text-[#EAB308] shrink-0" />}
             </div>
-            <h1 className="font-display text-4xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+            <h1 className="font-display text-2xl sm:text-4xl font-extrabold uppercase text-[#F5F2EB] leading-none truncate">
               {boss.name}
             </h1>
-            <div className="text-xs font-mono text-[#9398A6] mt-1 flex items-center gap-2">
+            <div className="text-[11px] sm:text-xs font-mono text-[#9398A6] mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span style={{ color: diff.color }}>{diff.label}</span>
               <span className="text-white/20">·</span>
               <span>HP {boss.hp}</span>
@@ -988,9 +988,9 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           {/* Player Anime Avatar & Profile Chip during Arena Fight */}
-          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#111318] border border-[#EAB308]/35">
+          <div className="inline-flex items-center gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-[#111318] border border-[#EAB308]/35">
             <AvatarCircle avatarId={profile.avatar_id} size="sm" selected />
             <div className="hidden sm:block text-left leading-tight">
               <div className="text-xs font-bold text-[#F5F2EB] max-w-[120px] truncate">{profile.full_name}</div>
@@ -1001,21 +1001,21 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
           {/* Live Combo Badge */}
           {phase === 'fighting' && combo >= 2 && (
             <div
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-mono text-sm font-extrabold uppercase tabular-nums animate-rep-pop ${
+              className={`inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg font-mono text-xs sm:text-sm font-extrabold uppercase tabular-nums animate-rep-pop ${
                 fireMode
                   ? 'bg-[#FF5C1A] text-[#09090B] shadow-lg shadow-[#FF5C1A]/35'
                   : 'bg-[#1D1813] border border-[#EAB308]/45 text-[#FDE047]'
               }`}
             >
-              <Zap className="w-4 h-4" />
+              <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               {combo}x
             </div>
           )}
 
           {!isPractice && phase === 'fighting' && (
-            <div className={`flex items-center gap-2.5 px-4 py-2 rounded-lg bg-[#111318] border ${warn ? 'border-[#EF4444]/60' : 'border-white/[0.08]'}`}>
-              <Clock className={`w-4 h-4 ${warn ? 'text-[#EF4444]' : 'text-[#9398A6]'}`} />
-              <span className={`font-mono text-2xl font-bold tabular-nums leading-none ${warn ? 'text-[#EF4444]' : 'text-[#F5F2EB]'}`}>
+            <div className={`flex items-center gap-1.5 sm:gap-2.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-[#111318] border ${warn ? 'border-[#EF4444]/60' : 'border-white/[0.08]'}`}>
+              <Clock className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${warn ? 'text-[#EF4444]' : 'text-[#9398A6]'}`} />
+              <span className={`font-mono text-lg sm:text-2xl font-bold tabular-nums leading-none ${warn ? 'text-[#EF4444]' : 'text-[#F5F2EB]'}`}>
                 {mm}:{ss}
               </span>
             </div>

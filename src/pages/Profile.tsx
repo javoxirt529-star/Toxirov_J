@@ -231,8 +231,8 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
   return (
     <div className="space-y-6">
       {/* Hero Profile Header with Avatar */}
-      <div className="rounded-3xl bg-[#0F1322] border border-white/[0.09] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div className="flex items-center gap-5 min-w-0">
+      <div className="rounded-2xl sm:rounded-3xl bg-[#0F1322] border border-white/[0.09] p-4 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
+        <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
@@ -248,10 +248,10 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
           </button>
 
           <div className="min-w-0 flex-1 space-y-1.5">
-            <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none truncate">
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none truncate">
               {profile.full_name}
             </h1>
-            <p className="text-xs sm:text-sm text-[#9398A6] font-mono truncate">
+            <p className="text-[11px] sm:text-sm text-[#9398A6] font-mono truncate">
               @{profile.username} · {rank.tier} · LVL {info.level}
               {userEmail ? ` · ${userEmail}` : ''}
             </p>
@@ -305,12 +305,12 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
       <div className="grid lg:grid-cols-12 gap-6">
         {/* Left column — Avatar Grid (matches reference!) + Personal Info */}
         <div className="lg:col-span-7 space-y-6">
-          <section className="rounded-3xl bg-[#0F1322] border border-white/[0.09] p-6 space-y-6">
+          <section className="rounded-2xl sm:rounded-3xl bg-[#0F1322] border border-white/[0.09] p-4 sm:p-6 space-y-4 sm:space-y-6">
             <div>
-              <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#F5F2EB] leading-none">
+              <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#F5F2EB] leading-none">
                 {t('avatar.title')}
               </h2>
-              <p className="text-sm text-[#9CA3AF] mt-2">{t('avatar.subtitle')}</p>
+              <p className="text-xs sm:text-sm text-[#9CA3AF] mt-1.5">{t('avatar.subtitle')}</p>
             </div>
 
             {renderAvatarGrid(CORE_AVATARS)}
@@ -425,7 +425,7 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
                     key={l.id}
                     type="button"
                     onClick={() => setLang(l.id)}
-                    className={`py-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`py-2.5 px-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       lang === l.id
                         ? 'bg-[#FF5C1A] border-[#FF5C1A] text-[#09090B]'
                         : 'bg-[#171A22] border-white/[0.08] text-[#C4C8D4]'
@@ -505,17 +505,17 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
           </div>
 
           {/* Referral */}
-          <div className="rounded-2xl bg-[#111318] border border-white/[0.08] p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+          <div className="rounded-2xl bg-[#111318] border border-white/[0.08] p-4 sm:p-6 space-y-3.5 sm:space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xl sm:text-2xl font-bold uppercase text-[#F5F2EB] leading-none">
                 {t('profile.inviteTitle')}
               </h2>
-              <span className="font-mono text-xs text-[#9398A6] tabular-nums">
+              <span className="font-mono text-xs text-[#9398A6] tabular-nums whitespace-nowrap shrink-0">
                 {ref.count} {t('profile.friendsCount')}
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="flex-1 px-3.5 py-2.5 rounded-lg bg-[#0D0E12] border border-white/[0.08] font-mono text-base font-bold tracking-widest text-[#F5F2EB]">
+              <div className="flex-1 min-w-0 px-3.5 py-2.5 rounded-lg bg-[#0D0E12] border border-white/[0.08] font-mono text-sm sm:text-base font-bold tracking-widest text-[#F5F2EB] truncate">
                 {ref.code ?? '—'}
               </div>
               <button

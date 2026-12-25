@@ -86,12 +86,12 @@ export function Missions({ refresh }: Props) {
     return (
       <div
         key={q.id}
-        className={`rounded-xl bg-[#111318] border p-5 flex flex-col sm:flex-row sm:items-center gap-5 transition-colors ${
+        className={`rounded-xl bg-[#111318] border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-5 transition-colors ${
           q.can_claim ? 'border-[#FF5C1A]/50' : q.claimed ? 'border-[#22C55E]/25 opacity-75' : 'border-white/[0.08]'
         }`}
       >
-        <div className="flex-1 min-w-0 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+        <div className="flex-1 min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-[10px] sm:text-[11px] font-mono">
             <span className="uppercase font-semibold" style={{ color: diffColor }}>
               {q.difficulty}
             </span>
@@ -100,7 +100,7 @@ export function Missions({ refresh }: Props) {
           </div>
 
           <div>
-            <h3 className="font-display text-2xl font-bold uppercase text-[#F5F2EB] leading-tight">
+            <h3 className="font-display text-xl sm:text-2xl font-bold uppercase text-[#F5F2EB] leading-tight">
               {q.title}
             </h3>
             <p className="text-xs text-[#9398A6] mt-0.5">{q.description}</p>
@@ -123,21 +123,21 @@ export function Missions({ refresh }: Props) {
         </div>
 
         {/* Rewards & Action */}
-        <div className="sm:w-[190px] shrink-0 flex sm:flex-col items-center sm:items-end justify-between gap-3 border-t sm:border-t-0 sm:border-l border-white/[0.06] pt-3 sm:pt-0 sm:pl-5">
-          <div className="flex sm:flex-col items-center sm:items-end gap-2 font-mono text-xs tabular-nums">
-            <span className="inline-flex items-center gap-1 text-[#FF8047] font-semibold">
-              <Zap className="w-3.5 h-3.5" /> +{q.reward_xp} XP
+        <div className="sm:w-[190px] shrink-0 flex flex-wrap sm:flex-col items-center sm:items-end justify-between gap-2.5 sm:gap-3 border-t sm:border-t-0 sm:border-l border-white/[0.06] pt-3 sm:pt-0 sm:pl-5">
+          <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-x-3 gap-y-1 font-mono text-[11px] sm:text-xs tabular-nums">
+            <span className="inline-flex items-center gap-1 text-[#FF8047] font-semibold whitespace-nowrap">
+              <Zap className="w-3.5 h-3.5 shrink-0" /> +{q.reward_xp} XP
             </span>
-            <span className="inline-flex items-center gap-1 text-[#EAB308] font-semibold">
-              <CurrencyIcon size={14} /> +{q.reward_currency}
+            <span className="inline-flex items-center gap-1 text-[#EAB308] font-semibold whitespace-nowrap">
+              <CurrencyIcon size={13} /> +{q.reward_currency}
             </span>
             {q.reward_battlepass_xp > 0 && (
-              <span className="text-[#9398A6]">+{q.reward_battlepass_xp} BP XP</span>
+              <span className="text-[#9398A6] whitespace-nowrap">+{q.reward_battlepass_xp} BP XP</span>
             )}
           </div>
 
           {q.claimed ? (
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#22C55E]/15 text-[#4ADE80] text-xs font-bold uppercase">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#22C55E]/15 text-[#4ADE80] text-xs font-bold uppercase whitespace-nowrap">
               <Check className="w-3.5 h-3.5" /> Olindi
             </span>
           ) : q.can_claim ? (
@@ -145,12 +145,12 @@ export function Missions({ refresh }: Props) {
               type="button"
               disabled={busy}
               onClick={() => handleClaim(q)}
-              className="px-4 py-2 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
+              className="px-4 py-2 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer"
             >
               {busy ? '...' : 'Olish'}
             </button>
           ) : (
-            <span className="text-xs font-mono text-[#6E7382]">Jarayonda</span>
+            <span className="text-[11px] sm:text-xs font-mono text-[#6E7382] whitespace-nowrap">Jarayonda</span>
           )}
         </div>
       </div>
@@ -158,18 +158,18 @@ export function Missions({ refresh }: Props) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <div>
-        <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
           Vazifalar
         </h1>
-        <p className="text-sm text-[#9398A6] mt-2">
+        <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5">
           Kunlik, haftalik va zanjirli topshiriqlar orqali XP va YADRO yig‘ing.
         </p>
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08]">
+      <div className="flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto no-scrollbar w-fit max-w-full">
         {([
           { id: 'daily', label: `Kunlik (${dailyList.length})` },
           { id: 'weekly', label: `Haftalik (${weeklyList.length})` },
@@ -179,7 +179,7 @@ export function Missions({ refresh }: Props) {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               tab === item.id ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
             }`}
           >
