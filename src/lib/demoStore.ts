@@ -63,6 +63,7 @@ export interface DemoProfile {
   referred_by: string | null;
   last_bonus_date: string | null;
   bonus_streak: number;
+  avatar_id?: string;
 }
 
 export interface DemoLedgerEntry {
@@ -211,7 +212,8 @@ export function createFreshAccountState(email: string, fullName?: string): DemoS
       referral_code: deriveUsername(cleanEmail).toUpperCase().slice(0, 6) || 'LEGEND',
       referred_by: null,
       last_bonus_date: null,
-      bonus_streak: 0
+      bonus_streak: 0,
+      avatar_id: 'cinder'
     },
     balance: WELCOME_BONUS_YADRO,
     totalEarned: WELCOME_BONUS_YADRO,
@@ -290,7 +292,8 @@ export function createInitialDemoState(): DemoState {
       referral_code: 'LEGEND',
       referred_by: null,
       last_bonus_date: null,
-      bonus_streak: 5
+      bonus_streak: 5,
+      avatar_id: 'toxin'
     },
     balance: 1450,
     totalEarned: 2180,

@@ -52,6 +52,15 @@ import {
   processPushupFrame,
   type PosePoint
 } from './pushupCounter.ts';
+import {
+  AVATARS,
+  CORE_AVATARS,
+  PRO_AVATARS,
+  getAvatarById,
+  getDuelTierForLevel,
+  isAvatarUnlocked,
+  pickDemoGlobalOpponent
+} from './avatars.ts';
 
 describe('Pushup Legends level math', () => {
   it('computes progressive XP thresholds monotonically', () => {
@@ -477,4 +486,36 @@ describe('Pushup Legends AI pushup counter', () => {
   });
 });
 
+describe('Pushup Legends anime avatars & fair duel tiers', () => {
+  it('provides 16 unique avatars with starter LVL 1 unlocks and Legends Pro progression', () => {
+    assert.equal(AVATARS.length, 16);
+    assert.equal(CORE_AVATARS.length, 8);
+    assert.equal(PRO_AVATARS.length, 8);
+    assert.equal(new Set(AVATARS.map((a) => a.id)).size, 16);
 
+    const starterUnlocked = CORE_AVATARS.filter((a) => isAvatarUnlocked(a, 1));
+    assert.equal(starterUnlocked.length, 4);
+    assert.equal(isAvatarUnlocked(PRO_AVATARS[0], 1, false), false);
+    assert.equal(isAvatarUnlocked(PRO_AVATARS[0], 15, false), true);
+    assert.equal(isAvatarUnlocked(PRO_AVATARS[0], 1, true), true);
+    assert.equal(getAvatarById('unknown').id, 'cinder');
+  });
+
+  it('scales duel rep and stake options fairly to player level', () => {
+    const rookie = getDuelTierForLevel(1);
+    const fighter = getDuelTierForLevel(10);
+    const veteran = getDuelTierForLevel(25);
+    const legend = getDuelTierForLevel(60);
+
+    assert.equal(rookie.id, 'rookie');
+    assert.equal(fighter.id, 'fighter');
+    assert.equal(veteran.id, 'veteran');
+    assert.equal(legend.id, 'legend');
+    assert.ok(rookie.defaultReps < veteran.defaultReps);
+    assert.ok(rookie.defaultStake < legend.defaultStake);
+
+    const opp = pickDemoGlobalOpponent(12, 0.5);
+    assert.ok(opp.level >= 1 && opp.level <= 100);
+    assert.ok(Math.abs(opp.level - 12) <= 3);
+  });
+});

@@ -41,7 +41,9 @@ import { supabase, configured } from '../lib/supabase';
 import { EmptyState } from '../components/EmptyState';
 import { playBossWin, playCrit, playLevelUp, playRage } from '../lib/sound';
 import { CurrencyIcon } from '../components/CurrencyIcon';
+import { AvatarCircle } from '../components/AvatarCircle';
 import { DropOpeningModal } from '../components/DropOpeningModal';
+import { useT } from '../i18n';
 import {
   claimFreeRealmDrop,
   getRealmDropChest,
@@ -65,6 +67,7 @@ interface Props {
 }
 
 export function Battles({ profile, refresh, onCurrencyGain }: Props) {
+  const { t } = useT();
   const info = getLevelInfo(profile.xp);
 
   // Pick initial realm = highest unlocked realm that still has unbeaten bosses
@@ -181,10 +184,10 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-            Kampaniya Xaritasi
+            {t('battles.title')}
           </h1>
           <p className="text-sm text-[#9398A6] mt-2 font-mono tabular-nums">
-            {REALMS.length} ta xarita · {totalDefeated} / {BOSSES.length} boss yengilgan · Daraja {info.level}
+            {REALMS.length} {t('battles.maps')} · {totalDefeated} / {BOSSES.length} {t('battles.defeated')} · LVL {info.level}
           </p>
         </div>
 
@@ -195,11 +198,11 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
               type="button"
               onClick={goPrevRealm}
               disabled={activeRealmId <= 1}
-              aria-label="Oldingi xarita"
+              aria-label={t('battles.prevMap')}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold text-[#F5F2EB] hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Oldingi</span>
+              <span className="hidden sm:inline">{t('battles.prevMap')}</span>
             </button>
             <span className="px-2 font-mono text-xs font-bold text-[#C4C8D4] tabular-nums">
               {activeRealmId}/{REALMS.length}
@@ -208,10 +211,10 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
               type="button"
               onClick={goNextRealm}
               disabled={activeRealmId >= REALMS.length}
-              aria-label="Keyingi xarita"
+              aria-label={t('battles.nextMap')}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold text-[#F5F2EB] hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
-              <span className="hidden sm:inline">Keyingi</span>
+              <span className="hidden sm:inline">{t('battles.nextMap')}</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -225,7 +228,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
               }`}
             >
               <MapIcon className="w-3.5 h-3.5" />
-              Xarita
+              {t('battles.viewMap')}
             </button>
             <button
               type="button"
@@ -235,7 +238,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
-              Ro‘yxat
+              {t('battles.viewGrid')}
             </button>
           </div>
         </div>
@@ -524,7 +527,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
 
             <div className="md:col-span-8 p-5 sm:p-6 flex flex-col justify-between gap-4">
               <div>
-                <div className="flex flex-wrap items-center gap-2 text-xs font-mono mb-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono mb-1.5">
                   <span style={{ color: activeRealm.accent }} className="font-bold uppercase">
                     {activeRealm.name} · {focusedBoss.stage}/10
                   </span>
@@ -535,7 +538,7 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
                   {focusedDone && (
                     <>
                       <span className="text-white/20">·</span>
-                      <span className="text-[#22C55E] font-semibold">Yengilgan ✓</span>
+                      <span className="text-[#22C55E] font-semibold">{t('battles.defeatedBadge')}</span>
                     </>
                   )}
                 </div>
@@ -550,15 +553,15 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-white/[0.07]">
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-sm tabular-nums">
                   <div>
-                    <div className="text-[10px] uppercase text-[#6E7382]">Boss HP</div>
+                    <div className="text-[10px] uppercase text-[#6E7382]">{t('battles.hp')}</div>
                     <div className="font-bold text-[#F5F2EB]">{focusedBoss.hp} rep</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-[#6E7382]">Vaqt</div>
+                    <div className="text-[10px] uppercase text-[#6E7382]">{t('battles.time')}</div>
                     <div className="font-bold text-[#F5F2EB]">{focusedBoss.timeLimit}s</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-[#6E7382]">Mukofot</div>
+                    <div className="text-[10px] uppercase text-[#6E7382]">{t('battles.reward')}</div>
                     <div className="font-bold text-[#FF8047]">+{focusedBoss.xp} XP</div>
                   </div>
                   <div>
@@ -577,12 +580,12 @@ export function Battles({ profile, refresh, onCurrencyGain }: Props) {
                     style={{ backgroundColor: focusedDone ? '#22C55E' : activeRealm.accent }}
                   >
                     <Swords className="w-5 h-5" />
-                    {focusedDone ? 'Qayta jang' : 'Jangga kirish'}
+                    {focusedDone ? t('battles.rematch') : t('battles.fight')}
                   </button>
                 ) : (
                   <div className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#181B22] border border-white/10 text-xs font-mono font-semibold text-[#9398A6]">
                     <Lock className="w-4 h-4" />
-                    Oldingi bossni yeng yoki LVL {focusedBoss.unlockLevel}
+                    {t('battles.lockedBossHint')} {focusedBoss.unlockLevel}
                   </div>
                 )}
               </div>
@@ -618,7 +621,9 @@ interface ArenaProps {
 }
 
 function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }: ArenaProps) {
+  const { t } = useT();
   const toast = useToast();
+  const playerLevel = getLevelInfo(profile.xp).level;
   const realm = getRealm(boss.realmId);
   const diff = getDifficulty(boss.difficulty);
   const alreadyCompleted = profile.completed.includes(boss.id);
@@ -950,14 +955,14 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
     <div className="space-y-5">
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3.5">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#111318] border border-white/[0.08] text-sm font-medium text-[#9398A6] hover:text-[#F5F2EB] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#111318] border border-white/[0.08] text-sm font-medium text-[#9398A6] hover:text-[#F5F2EB] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            Xarita
+            {t('battles.viewMap')}
           </button>
           <div>
             <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase" style={{ color: realm.accent }}>
@@ -976,7 +981,7 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
               {isPractice && (
                 <>
                   <span className="text-white/20">·</span>
-                  <span className="text-[#22C55E]">Mashq</span>
+                  <span className="text-[#22C55E]">{t('battles.practice')}</span>
                 </>
               )}
             </div>
@@ -984,6 +989,15 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
         </div>
 
         <div className="flex items-center gap-3">
+          {/* Player Anime Avatar & Profile Chip during Arena Fight */}
+          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#111318] border border-[#EAB308]/35">
+            <AvatarCircle avatarId={profile.avatar_id} size="sm" selected />
+            <div className="hidden sm:block text-left leading-tight">
+              <div className="text-xs font-bold text-[#F5F2EB] max-w-[120px] truncate">{profile.full_name}</div>
+              <div className="text-[10px] font-mono text-[#EAB308]">LVL {playerLevel}</div>
+            </div>
+          </div>
+
           {/* Live Combo Badge */}
           {phase === 'fighting' && combo >= 2 && (
             <div
@@ -994,7 +1008,7 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
               }`}
             >
               <Zap className="w-4 h-4" />
-              {combo}x KOMBO
+              {combo}x
             </div>
           )}
 
@@ -1129,7 +1143,7 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
         {/* Camera / Rep Tracker or Outcome Card */}
         <div className="lg:col-span-6 bg-[#111318] border border-white/[0.08] rounded-xl flex flex-col justify-center overflow-hidden">
           {phase === 'loading' ? (
-            <EmptyState icon={<Swords className="w-5 h-5" />} title="Jang tayyorlanmoqda..." />
+            <EmptyState icon={<Swords className="w-5 h-5" />} title={t('battles.preparing')} />
           ) : phase === 'fighting' ? (
             <Camera onPushup={handlePushup} />
           ) : (
@@ -1144,7 +1158,7 @@ function Arena({ boss, profile, refresh, onCurrencyGain, onBack, onSelectNext }:
                 {phase === 'won' ? <Trophy className="w-8 h-8" /> : <Flame className="w-8 h-8" />}
               </div>
               <h2 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-                {phase === 'won' ? 'G‘alaba!' : 'Vaqt tugadi'}
+                {phase === 'won' ? t('battles.won') : t('battles.lost')}
               </h2>
               <p className="text-sm text-[#9398A6] mt-2 max-w-sm">
                 {unlockedNextRealm

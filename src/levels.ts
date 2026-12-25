@@ -79,7 +79,7 @@ const RANKS: RankDef[] = [
   { minLevel: 70, title: 'Yulduz Sarkardasi', tier: 'XIII', accent: '#38BDF8' },
   { minLevel: 80, title: 'Koinot Ustasi', tier: 'XIV', accent: '#C084FC' },
   { minLevel: 90, title: 'Abadiyat Shohi', tier: 'XV', accent: '#FACC15' },
-  { minLevel: 100, title: 'Pushup God', tier: 'S++', accent: '#22C55E' }
+  { minLevel: 100, title: 'Pushup Afsonasi', tier: 'S++', accent: '#22C55E' }
 ];
 
 export function getRank(level: number): Rank {
@@ -471,7 +471,7 @@ export const BOSSES: Boss[] = [
     timeLimit: 54, reward: 26, artKey: 'dragon', mapX: MAP_COORDS[6][0], mapY: MAP_COORDS[6][1]
   },
   {
-    id: 11, realmId: 3, stage: 8, name: 'XUDOLAR QOTILI', title: 'Muzlash Qismati',
+    id: 11, realmId: 3, stage: 8, name: 'MUZLIK QOTILI', title: 'Muzlash Qismati',
     hp: 108, xp: 3800, unlockLevel: 23, difficulty: 'Afsona',
     lore: 'Eng buyuk jangchilar ham undan oldin chekingan.',
     timeLimit: 52, reward: 28, artKey: 'frost', mapX: MAP_COORDS[7][0], mapY: MAP_COORDS[7][1]
@@ -589,7 +589,7 @@ export const BOSSES: Boss[] = [
     timeLimit: 56, reward: 46, artKey: 'golem', mapX: MAP_COORDS[5][0], mapY: MAP_COORDS[5][1]
   },
   {
-    id: 47, realmId: 5, stage: 7, name: 'CHAQMOQ XUDOSI', title: 'Momaqaldiroq Hukmdori',
+    id: 47, realmId: 5, stage: 7, name: 'CHAQMOQ SARKARDASI', title: 'Momaqaldiroq Hukmdori',
     hp: 262, xp: 31000, unlockLevel: 42, difficulty: 'Afsona',
     lore: 'Har bir chaqmoq zarbasi qal’ani titratadi.',
     timeLimit: 55, reward: 50, artKey: 'storm', mapX: MAP_COORDS[6][0], mapY: MAP_COORDS[6][1]
@@ -603,11 +603,11 @@ export const BOSSES: Boss[] = [
   {
     id: 49, realmId: 5, stage: 9, name: 'SAMO TITANI', title: 'So‘nggi Qo‘riqchi',
     hp: 288, xp: 40000, unlockLevel: 44, difficulty: 'Afsona',
-    lore: 'Mutlaq Xudodan oldingi eng qudratli dev.',
+    lore: 'Abadiyat Hukmdoridan oldingi eng qudratli dev.',
     timeLimit: 58, reward: 60, artKey: 'titan', mapX: MAP_COORDS[8][0], mapY: MAP_COORDS[8][1]
   },
   {
-    id: 50, realmId: 5, stage: 10, isRealmBoss: true, name: 'ABADIYAT XUDOSI', title: 'Abadiyat Darvozasi Bossi',
+    id: 50, realmId: 5, stage: 10, isRealmBoss: true, name: 'ABADIYAT HUKMDORI', title: 'Abadiyat Darvozasi Bossi',
     hp: 300, xp: 50000, unlockLevel: 45, difficulty: 'Afsona',
     lore: '5-XARITA BOSSI! Uni yeng — bepul sanduq va Zulmat Zindoni ochiladi!',
     timeLimit: 65, reward: 88, artKey: 'void', mapX: MAP_COORDS[9][0], mapY: MAP_COORDS[9][1]
@@ -899,7 +899,7 @@ export const BOSSES: Boss[] = [
     timeLimit: 75, reward: 110, artKey: 'golem', mapX: MAP_COORDS[5][0], mapY: MAP_COORDS[5][1]
   },
   {
-    id: 97, realmId: 10, stage: 7, name: 'PULSAR XUDOSI', title: 'Koinot Chaqmog‘i',
+    id: 97, realmId: 10, stage: 7, name: 'PULSAR HUKMDORI', title: 'Koinot Chaqmog‘i',
     hp: 1010, xp: 465000, unlockLevel: 97, difficulty: 'Afsona',
     lore: 'Har soniyada yorug‘lik to‘lqinlarini tarqatadi.',
     timeLimit: 75, reward: 118, artKey: 'storm', mapX: MAP_COORDS[6][0], mapY: MAP_COORDS[6][1]
@@ -907,17 +907,17 @@ export const BOSSES: Boss[] = [
   {
     id: 98, realmId: 10, stage: 8, name: 'ASTRA AJDARHO', title: 'Yulduzlar Qanoti',
     hp: 1030, xp: 495000, unlockLevel: 98, difficulty: 'Afsona',
-    lore: 'Oliy Xudoning so‘nggi qo‘riqchi ajdarhosi.',
+    lore: 'Oliy Imperatorning so‘nggi qo‘riqchi ajdarhosi.',
     timeLimit: 76, reward: 128, artKey: 'dragon', mapX: MAP_COORDS[7][0], mapY: MAP_COORDS[7][1]
   },
   {
     id: 99, realmId: 10, stage: 9, name: 'MUTLAQ TITAN', title: '100-Sinov Ostonasi',
     hp: 1050, xp: 530000, unlockLevel: 99, difficulty: 'Afsona',
-    lore: 'Pushup God darajasidan oldingi eng buyuk jang.',
+    lore: 'Oliy Afsona darajasidan oldingi eng buyuk jang.',
     timeLimit: 78, reward: 140, artKey: 'titan', mapX: MAP_COORDS[8][0], mapY: MAP_COORDS[8][1]
   },
   {
-    id: 100, realmId: 10, stage: 10, isRealmBoss: true, name: 'OLIY MUTLAQ XUDO', title: 'Pushup Legends · 100-Boss',
+    id: 100, realmId: 10, stage: 10, isRealmBoss: true, name: 'OLIY IMPERATOR', title: 'Pushup Legends · 100-Boss',
     hp: 1080, xp: 650000, unlockLevel: 100, difficulty: 'Afsona',
     lore: '10 xarita va 100 bossning eng oliy cho‘qqisi! Yeng — bepul sanduq va mutlaq afsona maqomi!',
     timeLimit: 85, reward: 260, artKey: 'void', mapX: MAP_COORDS[9][0], mapY: MAP_COORDS[9][1]

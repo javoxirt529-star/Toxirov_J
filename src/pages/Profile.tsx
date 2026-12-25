@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  Award,
   Copy,
   LogOut,
   Save,
   Share2,
   Shield,
+  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
@@ -16,6 +18,13 @@ import { fetchLedger, REASON_LABELS, type LedgerEntry, type Wallet } from '../li
 import { getReferralInfo, type ReferralInfo } from '../lib/referral';
 import { deleteOwnAccount } from '../lib/account';
 import {
+  CORE_AVATARS,
+  PRO_AVATARS,
+  getAvatarById,
+  isAvatarUnlocked,
+  type AvatarDef
+} from '../lib/avatars';
+import {
   getSoundEnabled,
   getVibrationEnabled,
   setSoundEnabled,
@@ -24,6 +33,8 @@ import {
 import { telegramShareUrl } from '../lib/telegram';
 import { supabase, configured } from '../lib/supabase';
 import { mutateDemo } from '../lib/demoStore';
+import { AvatarCircle } from '../components/AvatarCircle';
+import { AvatarPickerModal } from '../components/AvatarPickerModal';
 import { AchievementCard } from '../components/AchievementCard';
 import { CurrencyIcon } from '../components/CurrencyIcon';
 import { useToast } from '../components/Toast';
@@ -41,14 +52,17 @@ interface Props {
 }
 
 export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refresh, onSignOut }: Props) {
-  const { lang, setLang } = useT();
+  const { t, lang, setLang } = useT();
   const toast = useToast();
   const info = getLevelInfo(profile.xp);
   const rank = getRank(info.level);
+  const activeAvatar = getAvatarById(profile.avatar_id);
 
   const [fullName, setFullName] = useState(profile.full_name);
   const [username, setUsername] = useState(profile.username);
   const [saving, setSaving] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(getSoundEnabled());
   const [vibOn, setVibOn] = useState(getVibrationEnabled());
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
@@ -67,12 +81,48 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
     getReferralInfo().then(setRef).catch(() => {});
   }, [profile.id, wallet?.balance]);
 
+  async function handleSelectAvatar(avatarId: string) {
+    const def = getAvatarById(avatarId);
+    if (!isAvatarUnlocked(def, info.level, false)) {
+      toast(`${t('avatar.unlockAt')} LVL ${def.unlockLevel}`, 'error');
+      return;
+    }
+    if (avatarBusy) return;
+    setAvatarBusy(true);
+    try {
+      if (!configured) {
+        mutateDemo((s) => {
+          s.profile.avatar_id = def.id;
+        });
+      } else {
+        localStorage.setItem(`pl_avatar_${profile.id}`, def.id);
+        const { error } = await supabase.rpc('set_avatar', { p_avatar_id: def.id });
+        if (error) {
+          // Graceful fallback until phase31 SQL migration is applied
+          const { error: updErr } = await supabase
+            .from('profiles')
+            .update({ avatar_id: def.id })
+            .eq('id', profile.id);
+          if (updErr && !/column|schema|function/i.test(updErr.message)) {
+            throw new Error(updErr.message);
+          }
+        }
+      }
+      await refresh();
+      toast(t('avatar.saved'), 'success');
+    } catch (err) {
+      toast((err as Error).message || t('common.error'), 'error');
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     const cleanName = fullName.trim();
     const cleanUser = username.trim().toLowerCase();
     if (!cleanName || !/^[a-z0-9_]{3,16}$/.test(cleanUser)) {
-      toast('Ism yoki username noto‘g‘ri', 'error');
+      toast(t('profile.invalidInput'), 'error');
       return;
     }
     setSaving(true);
@@ -90,9 +140,9 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
         if (error) throw new Error(error.message);
       }
       await refresh();
-      toast('Profil saqlandi', 'success');
+      toast(t('profile.saved'), 'success');
     } catch (err) {
-      toast((err as Error).message || 'Saqlashda xatolik', 'error');
+      toast((err as Error).message || t('common.error'), 'error');
     } finally {
       setSaving(false);
     }
@@ -113,80 +163,185 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
   function copyReferral() {
     if (!ref.code) return;
     navigator.clipboard?.writeText(ref.code).then(
-      () => toast('Referal kodi nusxalandi', 'success'),
+      () => toast(t('profile.refCopied'), 'success'),
       () => toast(ref.code ?? '', 'success')
     );
   }
 
   async function handleDelete() {
     if (deleteConfirm.trim().toLowerCase() !== profile.username.toLowerCase()) {
-      toast('Username mos kelmadi', 'error');
+      toast(t('profile.deleteMismatch'), 'error');
       return;
     }
     setDeleting(true);
     try {
       await deleteOwnAccount(deleteConfirm.trim());
-      toast('Hisob tiklandi / o‘chirildi', 'success');
       setDeleteOpen(false);
       onSignOut();
     } catch (err) {
-      toast((err as Error).message || 'Xatolik', 'error');
+      toast((err as Error).message || t('common.error'), 'error');
     } finally {
       setDeleting(false);
     }
   }
 
-  const shareUrl = `https://pushup-legends-javox.netlify.app/?ref=${ref.code ?? ''}`;
+  function renderAvatarGrid(list: AvatarDef[]) {
+    return (
+      <div className="grid grid-cols-4 gap-x-3 gap-y-4">
+        {list.map((av) => {
+          const unlocked = isAvatarUnlocked(av, info.level, false);
+          const selected = activeAvatar.id === av.id;
+          return (
+            <button
+              key={av.id}
+              type="button"
+              disabled={avatarBusy}
+              onClick={() => handleSelectAvatar(av.id)}
+              className="group flex flex-col items-center gap-1.5 focus:outline-none cursor-pointer disabled:opacity-70"
+            >
+              <AvatarCircle
+                avatar={av}
+                size="fluid"
+                selected={selected}
+                locked={!unlocked}
+                unlockLevel={av.unlockLevel}
+                className="max-w-[74px] transition-transform duration-150 group-hover:scale-105"
+              />
+              <span
+                className={`text-xs font-semibold truncate max-w-full ${
+                  selected ? 'text-[#FDE047]' : unlocked ? 'text-[#E5E7EB]' : 'text-[#9398A6]'
+                }`}
+              >
+                {av.name}
+              </span>
+              {!unlocked && (
+                <span className="text-[10px] font-mono text-[#EAB308]/85 -mt-1">
+                  LVL {av.unlockLevel}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  const shareUrl = `https://toxirov-j.netlify.app/?ref=${ref.code ?? ''}`;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-            Profil
-          </h1>
-          <p className="text-sm text-[#9398A6] mt-2 font-mono">
-            {rank.tier} · {rank.title} · {info.level}-daraja
-            {userEmail ? ` · ${userEmail}` : ''}
-          </p>
+      {/* Hero Profile Header with Avatar */}
+      <div className="rounded-3xl bg-[#0F1322] border border-white/[0.09] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="flex items-center gap-5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            aria-label={t('avatar.change')}
+            className="shrink-0 group relative cursor-pointer focus:outline-none"
+          >
+            <AvatarCircle
+              avatar={activeAvatar}
+              size="xl"
+              selected
+              className="transition-transform group-hover:scale-105"
+            />
+          </button>
+
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none truncate">
+              {profile.full_name}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#9398A6] font-mono truncate">
+              @{profile.username} · {rank.tier} · LVL {info.level}
+              {userEmail ? ` · ${userEmail}` : ''}
+            </p>
+            <div className="pt-1 max-w-xs">
+              <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden">
+                <div
+                  className="h-full bg-[#FF5C1A] rounded-full transition-all duration-300"
+                  style={{ width: `${info.progress}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] font-mono text-[#9398A6] mt-1 tabular-nums">
+                <span>
+                  {info.current.toLocaleString()} / {info.needed.toLocaleString()} XP
+                </span>
+                <span className="text-[#FF8047] font-bold">{Math.round(info.progress)}%</span>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#EAB308] hover:bg-[#FACC15] text-[#09090B] text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4" />
+            {t('avatar.change')}
+          </button>
           {isAdmin && onOpenAdmin && (
             <button
               type="button"
               onClick={onOpenAdmin}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
             >
               <Shield className="w-4 h-4" />
-              Admin
+              {t('nav.admin')}
             </button>
           )}
           <button
             type="button"
             onClick={onSignOut}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/12 text-xs font-semibold text-[#C4C8D4] hover:text-[#F5F2EB] hover:bg-white/[0.04] transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/12 text-xs font-semibold text-[#C4C8D4] hover:text-[#F5F2EB] hover:bg-white/[0.04] transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
-            Chiqish
+            {t('profile.logout')}
           </button>
         </div>
       </div>
 
       <div className="grid lg:grid-cols-12 gap-6">
-        {/* Left column */}
+        {/* Left column — Avatar Grid (matches reference!) + Personal Info */}
         <div className="lg:col-span-7 space-y-6">
+          <section className="rounded-3xl bg-[#0F1322] border border-white/[0.09] p-6 space-y-6">
+            <div>
+              <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#F5F2EB] leading-none">
+                {t('avatar.title')}
+              </h2>
+              <p className="text-sm text-[#9CA3AF] mt-2">{t('avatar.subtitle')}</p>
+            </div>
+
+            {renderAvatarGrid(CORE_AVATARS)}
+
+            {/* Legends Pro divider section (matches reference image) */}
+            <div className="space-y-4 pt-2">
+              <div className="flex items-center gap-3">
+                <div className="inline-flex items-center gap-2 text-[#FDE047] font-display text-2xl font-bold tracking-wide shrink-0">
+                  <Award className="w-5 h-5" />
+                  <span>{t('avatar.proSection')}</span>
+                </div>
+                <div className="flex-1 h-px bg-white/[0.12]" />
+              </div>
+
+              {renderAvatarGrid(PRO_AVATARS)}
+            </div>
+
+            <p className="text-xs font-mono text-[#9398A6] pt-1">{t('avatar.lockedHint')}</p>
+          </section>
+
           {/* Edit Form */}
           <form
             onSubmit={handleSave}
             className="rounded-2xl bg-[#111318] border border-white/[0.08] p-6 space-y-4"
           >
             <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
-              Shaxsiy ma’lumotlar
+              {t('profile.personalInfo')}
             </h2>
             <div className="grid sm:grid-cols-2 gap-4">
               <label className="space-y-1.5 block">
-                <span className="text-xs font-mono text-[#9398A6]">To‘liq ism</span>
+                <span className="text-xs font-mono text-[#9398A6]">{t('auth.fullName')}</span>
                 <input
                   type="text"
                   value={fullName}
@@ -195,7 +350,7 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
                 />
               </label>
               <label className="space-y-1.5 block">
-                <span className="text-xs font-mono text-[#9398A6]">Username</span>
+                <span className="text-xs font-mono text-[#9398A6]">{t('auth.username')}</span>
                 <input
                   type="text"
                   value={username}
@@ -207,21 +362,87 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] disabled:opacity-60 text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] disabled:opacity-60 text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+              {saving ? t('common.saving') : t('common.save')}
             </button>
           </form>
 
           {/* Achievement Share Card */}
           <AchievementCard profile={profile} wallet={wallet} />
+        </div>
+
+        {/* Right column — Settings, Wallet Ledger, Referral, Danger Zone */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Preferences */}
+          <div className="rounded-2xl bg-[#111318] border border-white/[0.08] p-6 space-y-4">
+            <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+              {t('profile.settings')}
+            </h2>
+
+            <div className="flex items-center justify-between py-2 border-b border-white/[0.06]">
+              <div className="flex items-center gap-3 text-sm text-[#F5F2EB]">
+                {soundOn ? <Volume2 className="w-4 h-4 text-[#FF5C1A]" /> : <VolumeX className="w-4 h-4 text-[#6E7382]" />}
+                {t('profile.sound')}
+              </div>
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`px-3 py-1 rounded-md font-mono text-xs font-bold transition-colors cursor-pointer ${
+                  soundOn ? 'bg-[#22C55E]/15 text-[#4ADE80]' : 'bg-white/[0.06] text-[#9398A6]'
+                }`}
+              >
+                {soundOn ? t('common.on') : t('common.off')}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between py-2 border-b border-white/[0.06]">
+              <div className="flex items-center gap-3 text-sm text-[#F5F2EB]">
+                <Vibrate className={`w-4 h-4 ${vibOn ? 'text-[#FF5C1A]' : 'text-[#6E7382]'}`} />
+                {t('profile.vibration')}
+              </div>
+              <button
+                type="button"
+                onClick={toggleVib}
+                className={`px-3 py-1 rounded-md font-mono text-xs font-bold transition-colors cursor-pointer ${
+                  vibOn ? 'bg-[#22C55E]/15 text-[#4ADE80]' : 'bg-white/[0.06] text-[#9398A6]'
+                }`}
+              >
+                {vibOn ? t('common.on') : t('common.off')}
+              </button>
+            </div>
+
+            <div className="pt-1 space-y-2">
+              <div className="text-xs font-mono text-[#9398A6]">{t('profile.language')}</div>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  { id: 'uz', label: 'O‘zbek' },
+                  { id: 'ru', label: 'Русский' },
+                  { id: 'en', label: 'English' }
+                ] as { id: Lang; label: string }[]).map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => setLang(l.id)}
+                    className={`py-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                      lang === l.id
+                        ? 'bg-[#FF5C1A] border-[#FF5C1A] text-[#09090B]'
+                        : 'bg-[#171A22] border-white/[0.08] text-[#C4C8D4]'
+                    }`}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
 
           {/* Wallet Ledger */}
           <div className="rounded-2xl bg-[#111318] border border-white/[0.08] overflow-hidden">
             <div className="px-6 py-4 border-b border-white/[0.07] flex items-center justify-between">
               <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
-                YADRO tarixi
+                {t('profile.ledgerTitle')}
               </h2>
               <span className="inline-flex items-center gap-1.5 font-mono text-sm font-bold text-[#EAB308] tabular-nums">
                 <CurrencyIcon size={16} />
@@ -229,27 +450,27 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
               </span>
             </div>
             {wallet && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-white/[0.07] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] bg-[#0D0E12]/60">
+              <div className="grid grid-cols-2 border-b border-white/[0.07] divide-x divide-y divide-white/[0.06] bg-[#0D0E12]/60">
                 <div className="px-4 py-3">
-                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">Ishlab topilgan</div>
+                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">{t('profile.bucketEarned')}</div>
                   <div className="font-mono text-sm font-bold text-[#4ADE80] tabular-nums mt-0.5">
                     {(wallet.earned_balance ?? wallet.balance ?? 0).toLocaleString()}
                   </div>
                 </div>
                 <div className="px-4 py-3">
-                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">Bonus</div>
+                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">{t('profile.bucketBonus')}</div>
                   <div className="font-mono text-sm font-bold text-[#FDE047] tabular-nums mt-0.5">
                     {(wallet.bonus_balance ?? 0).toLocaleString()}
                   </div>
                 </div>
                 <div className="px-4 py-3">
-                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">Xarid qilingan</div>
+                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">{t('profile.bucketPurchased')}</div>
                   <div className="font-mono text-sm font-bold text-[#60A5FA] tabular-nums mt-0.5">
                     {(wallet.purchased_balance ?? 0).toLocaleString()}
                   </div>
                 </div>
                 <div className="px-4 py-3">
-                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">Muzlatilgan</div>
+                  <div className="text-[10px] font-mono uppercase text-[#6E7382]">{t('profile.bucketLocked')}</div>
                   <div className="font-mono text-sm font-bold text-[#9398A6] tabular-nums mt-0.5">
                     {(wallet.locked_balance ?? 0).toLocaleString()}
                   </div>
@@ -257,9 +478,9 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
               </div>
             )}
             {ledger.length === 0 ? (
-              <div className="p-6 text-sm text-[#6E7382]">Hozircha tranzaksiyalar yo‘q.</div>
+              <div className="p-6 text-sm text-[#6E7382]">{t('profile.ledgerEmpty')}</div>
             ) : (
-              <div className="divide-y divide-white/[0.05]">
+              <div className="divide-y divide-white/[0.05] max-h-[280px] overflow-y-auto">
                 {ledger.map((row) => (
                   <div key={row.id} className="px-6 py-3 flex items-center justify-between gap-4 text-sm">
                     <div className="min-w-0">
@@ -282,76 +503,16 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
               </div>
             )}
           </div>
-        </div>
-
-        {/* Right column */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Preferences */}
-          <div className="rounded-2xl bg-[#111318] border border-white/[0.08] p-6 space-y-4">
-            <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">Sozlamalar</h2>
-
-            <div className="flex items-center justify-between py-2 border-b border-white/[0.06]">
-              <div className="flex items-center gap-3 text-sm text-[#F5F2EB]">
-                {soundOn ? <Volume2 className="w-4 h-4 text-[#FF5C1A]" /> : <VolumeX className="w-4 h-4 text-[#6E7382]" />}
-                Ovoz effektlari
-              </div>
-              <button
-                type="button"
-                onClick={toggleSound}
-                className={`px-3 py-1 rounded-md font-mono text-xs font-bold transition-colors ${
-                  soundOn ? 'bg-[#22C55E]/15 text-[#4ADE80]' : 'bg-white/[0.06] text-[#9398A6]'
-                }`}
-              >
-                {soundOn ? 'YONIQ' : 'O‘CHIQ'}
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between py-2 border-b border-white/[0.06]">
-              <div className="flex items-center gap-3 text-sm text-[#F5F2EB]">
-                <Vibrate className={`w-4 h-4 ${vibOn ? 'text-[#FF5C1A]' : 'text-[#6E7382]'}`} />
-                Vibratsiya
-              </div>
-              <button
-                type="button"
-                onClick={toggleVib}
-                className={`px-3 py-1 rounded-md font-mono text-xs font-bold transition-colors ${
-                  vibOn ? 'bg-[#22C55E]/15 text-[#4ADE80]' : 'bg-white/[0.06] text-[#9398A6]'
-                }`}
-              >
-                {vibOn ? 'YONIQ' : 'O‘CHIQ'}
-              </button>
-            </div>
-
-            <div className="pt-1 space-y-2">
-              <div className="text-xs font-mono text-[#9398A6]">Til</div>
-              <div className="grid grid-cols-3 gap-2">
-                {([
-                  { id: 'uz', label: 'O‘zbek' },
-                  { id: 'ru', label: 'Русский' },
-                  { id: 'en', label: 'English' }
-                ] as { id: Lang; label: string }[]).map((l) => (
-                  <button
-                    key={l.id}
-                    type="button"
-                    onClick={() => setLang(l.id)}
-                    className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${
-                      lang === l.id
-                        ? 'bg-[#FF5C1A] border-[#FF5C1A] text-[#09090B]'
-                        : 'bg-[#171A22] border-white/[0.08] text-[#C4C8D4]'
-                    }`}
-                  >
-                    {l.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
 
           {/* Referral */}
           <div className="rounded-2xl bg-[#111318] border border-white/[0.08] p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">Do‘stlarni taklif qilish</h2>
-              <span className="font-mono text-xs text-[#9398A6] tabular-nums">{ref.count} ta do‘st</span>
+              <h2 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                {t('profile.inviteTitle')}
+              </h2>
+              <span className="font-mono text-xs text-[#9398A6] tabular-nums">
+                {ref.count} {t('profile.friendsCount')}
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <div className="flex-1 px-3.5 py-2.5 rounded-lg bg-[#0D0E12] border border-white/[0.08] font-mono text-base font-bold tracking-widest text-[#F5F2EB]">
@@ -360,8 +521,8 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
               <button
                 type="button"
                 onClick={copyReferral}
-                className="p-2.5 rounded-lg border border-white/12 text-[#C4C8D4] hover:text-[#F5F2EB] hover:bg-white/[0.04]"
-                aria-label="Nusxa olish"
+                className="p-2.5 rounded-lg border border-white/12 text-[#C4C8D4] hover:text-[#F5F2EB] hover:bg-white/[0.04] cursor-pointer"
+                aria-label="Copy"
               >
                 <Copy className="w-4 h-4" />
               </button>
@@ -373,23 +534,23 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
               className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg border border-[#38BDF8]/35 bg-[#38BDF8]/10 text-[#7DD3FC] hover:bg-[#38BDF8]/15 text-xs font-bold uppercase tracking-wider transition-colors"
             >
               <Share2 className="w-4 h-4" />
-              Telegram orqali ulashish
+              {t('profile.shareTelegram')}
             </a>
           </div>
 
           {/* Danger Zone */}
           <div className="rounded-2xl bg-[#151011] border border-[#EF4444]/25 p-6 space-y-3">
-            <h3 className="font-display text-xl font-bold uppercase text-[#FCA5A5]">Hisobni o‘chirish</h3>
-            <p className="text-xs text-[#9398A6]">
-              Barcha natijalar, XP va skinlar qaytarib bo‘lmas tarzda o‘chiriladi.
-            </p>
+            <h3 className="font-display text-xl font-bold uppercase text-[#FCA5A5]">
+              {t('profile.deleteTitle')}
+            </h3>
+            <p className="text-xs text-[#9398A6]">{t('profile.deleteDesc')}</p>
             <button
               type="button"
               onClick={() => setDeleteOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#EF4444]/40 text-[#FCA5A5] hover:bg-[#EF4444]/10 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#EF4444]/40 text-[#FCA5A5] hover:bg-[#EF4444]/10 text-xs font-semibold transition-colors cursor-pointer"
             >
               <Trash2 className="w-4 h-4" />
-              Hisobni o‘chirish
+              {t('profile.deleteTitle')}
             </button>
           </div>
         </div>
@@ -397,14 +558,19 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
 
       {/* Delete confirmation modal */}
       {deleteOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setDeleteOpen(false)}>
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setDeleteOpen(false)}
+        >
           <div
             className="w-full max-w-sm bg-[#111318] border border-white/12 rounded-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">Tasdiqlash</h3>
+            <h3 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+              {t('common.confirm')}
+            </h3>
             <p className="text-xs text-[#9398A6]">
-              Davom etish uchun username’ingizni kiriting: <b className="text-[#F5F2EB] font-mono">{profile.username}</b>
+              {t('profile.deletePrompt')} <b className="text-[#F5F2EB] font-mono">{profile.username}</b>
             </p>
             <input
               type="text"
@@ -417,22 +583,30 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
               <button
                 type="button"
                 onClick={() => setDeleteOpen(false)}
-                className="flex-1 py-2.5 rounded-lg border border-white/12 text-xs font-semibold text-[#C4C8D4]"
+                className="flex-1 py-2.5 rounded-lg border border-white/12 text-xs font-semibold text-[#C4C8D4] cursor-pointer"
               >
-                Bekor qilish
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 disabled={deleting}
                 onClick={handleDelete}
-                className="flex-1 py-2.5 rounded-lg bg-[#EF4444] text-white text-xs font-bold uppercase"
+                className="flex-1 py-2.5 rounded-lg bg-[#EF4444] text-white text-xs font-bold uppercase cursor-pointer"
               >
-                {deleting ? '...' : 'O‘chirish'}
+                {deleting ? '...' : t('common.delete')}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <AvatarPickerModal
+        open={pickerOpen}
+        currentAvatarId={profile.avatar_id}
+        level={info.level}
+        onClose={() => setPickerOpen(false)}
+        onSelect={handleSelectAvatar}
+      />
     </div>
   );
 }

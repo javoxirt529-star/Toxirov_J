@@ -10,6 +10,11 @@ export interface NormalizedDuelState {
   guest_reps: number;
   host_name: string;
   guest_name: string | null;
+  host_avatar_id?: string | null;
+  guest_avatar_id?: string | null;
+  host_level?: number;
+  guest_level?: number;
+  is_global?: boolean;
   winner_id: string | null;
 }
 
@@ -65,6 +70,11 @@ export function normalizeDuelState(raw: unknown): NormalizedDuelState | null {
       guest_reps: Number(guestPlayer?.reps ?? 0),
       host_name: String(hostPlayer?.full_name ?? hostPlayer?.username ?? 'Jangchi'),
       guest_name: guestPlayer ? String(guestPlayer.full_name ?? guestPlayer.username ?? 'Raqib') : null,
+      host_avatar_id: hostPlayer?.avatar_id ? String(hostPlayer.avatar_id) : null,
+      guest_avatar_id: guestPlayer?.avatar_id ? String(guestPlayer.avatar_id) : null,
+      host_level: hostPlayer?.level != null ? Number(hostPlayer.level) : undefined,
+      guest_level: guestPlayer?.level != null ? Number(guestPlayer.level) : undefined,
+      is_global: Boolean(d.is_global),
       winner_id: d.winner_id ? String(d.winner_id) : null
     };
   }
@@ -85,6 +95,11 @@ export function normalizeDuelState(raw: unknown): NormalizedDuelState | null {
     guest_reps: Number(obj.guest_reps ?? 0),
     host_name: String(obj.host_name ?? 'Jangchi'),
     guest_name: obj.guest_name ? String(obj.guest_name) : null,
+    host_avatar_id: obj.host_avatar_id ? String(obj.host_avatar_id) : null,
+    guest_avatar_id: obj.guest_avatar_id ? String(obj.guest_avatar_id) : null,
+    host_level: obj.host_level != null ? Number(obj.host_level) : undefined,
+    guest_level: obj.guest_level != null ? Number(obj.guest_level) : undefined,
+    is_global: Boolean(obj.is_global),
     winner_id: obj.winner_id ? String(obj.winner_id) : null
   };
 }

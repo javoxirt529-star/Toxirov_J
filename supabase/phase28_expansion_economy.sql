@@ -57,7 +57,7 @@ insert into public.bosses (
   (28, 'SAMO GLADIATORI',     'Yulduz Sarkardasi',           94,  2650, 21, '⚔️', 'Ekstremal', 'Minglab janglarda mag''lub bo''lmagan afsonaviy sarkarda.', 56, 22, 3, 5, 'warlord', false),
   (10, 'QORA YULDUZ GOLEM',   'Og''irlik Hukmdori',          98,  2950, 22, '🗿', 'Afsona',    'Qal''a devorlaridan yasalgan yengilmas koloss.', 55, 24, 3, 6, 'golem', false),
   (29, 'APOKALIPSIS AJDARI',  'Qiyomat Qanoti',             102,  3300, 23, '🐉', 'Afsona',    'Olov va chaqmoqni birlashtirgan so''nggi ajdarho.', 54, 26, 3, 7, 'dragon', false),
-  (11, 'XUDOLAR QOTILI',      'Muzlash Qismati',            108,  3800, 23, '❄️', 'Afsona',    'Eng buyuk jangchilar ham undan oldin chekingan.', 52, 28, 3, 8, 'frost', false),
+  (11, 'MUZLIK QOTILI',       'Muzlash Qismati',            108,  3800, 23, '❄️', 'Afsona',    'Eng buyuk jangchilar ham undan oldin chekingan.', 52, 28, 3, 8, 'frost', false),
   (30, 'OLIY TITAN',          'Chaqmoq Cho''qqisi',         114,  4400, 24, '💪', 'Afsona',    'Koinot Hukmdori oldidagi so''nggi bahaybat sinov.', 52, 32, 3, 9, 'titan', false),
   (12, 'KOINOT HUKMDORI',     'Chaqmoq Taxti Bossi',        125,  6000, 25, '👑', 'Afsona',    '3-XARITA BOSSI! Uni yeng — bepul sanduq va Qonli Cho''l darvozasi ochiladi!', 55, 48, 3, 10, 'void', true),
 
@@ -80,10 +80,10 @@ insert into public.bosses (
   (44, 'YULDUZ ARSLONI',      'Koinot Yirtqichi',           230, 23000, 39, '🦁', 'Afsona',    'Yorug''lik tezligida uruvchi afsonaviy mahluq.', 56, 40, 5, 4, 'beast', false),
   (45, 'OLIY SARKARDA',       'Samoviy Gladiator',          240, 25500, 40, '⚔️', 'Afsona',    'Yulduzlar oralig''idagi minglab arenalar g''olibi.', 56, 44, 5, 5, 'warlord', false),
   (46, 'KVANT KOLOSSI',       'Og''irlik Dev',              250, 28000, 41, '🗿', 'Afsona',    'Qora tuynuk kuchi bilan to''ldirilgan zirhli dev.', 56, 46, 5, 6, 'golem', false),
-  (47, 'CHAQMOQ XUDOSI',      'Momaqaldiroq Hukmdori',      262, 31000, 42, '⚡', 'Afsona',    'Har bir chaqmoq zarbasi qal''ani titratadi.', 55, 50, 5, 7, 'storm', false),
+  (47, 'CHAQMOQ SARKARDASI',  'Momaqaldiroq Hukmdori',      262, 31000, 42, '⚡', 'Afsona',    'Har bir chaqmoq zarbasi qal''ani titratadi.', 55, 50, 5, 7, 'storm', false),
   (48, 'OLOVLI FENIKS AJDAR', 'Abadiyat Qanoti',            275, 35000, 43, '🐉', 'Afsona',    'O''chmas yulduz olovida yonuvchi ulkan ajdarho.', 55, 54, 5, 8, 'dragon', false),
-  (49, 'SAMO TITANI',         'So''nggi Qo''riqchi',        288, 40000, 44, '💪', 'Afsona',    'Mutlaq Xudodan oldingi eng qudratli dev.', 58, 60, 5, 9, 'titan', false),
-  (50, 'ABADIYAT XUDOSI',     'Abadiyat Darvozasi Bossi',   300, 50000, 45, '👑', 'Afsona',    '5-XARITA BOSSI! Uni yeng — bepul sanduq va Zulmat Zindoni ochiladi!', 65, 88, 5, 10, 'void', true),
+  (49, 'SAMO TITANI',         'So''nggi Qo''riqchi',        288, 40000, 44, '💪', 'Afsona',    'Abadiyat Hukmdoridan oldingi eng qudratli dev.', 58, 60, 5, 9, 'titan', false),
+  (50, 'ABADIYAT HUKMDORI',   'Abadiyat Darvozasi Bossi',   300, 50000, 45, '👑', 'Afsona',    '5-XARITA BOSSI! Uni yeng — bepul sanduq va Zulmat Zindoni ochiladi!', 65, 88, 5, 10, 'void', true),
 
   -- REALM 6: ZULMAT ZINDONI (51–60)
   (51, 'ZULMAT SOQCHISI',     'Qora Zindon Qo''riqchisi',   310, 52000, 46, '🌑', 'Ekstremal', 'Binafsha tuman ichidan chiqqan birinchi zindon posboni.', 66, 42, 6, 1, 'shadow', false),
@@ -140,10 +140,10 @@ insert into public.bosses (
   (94, 'GALAKTIKA ARSLONI',   'Supernova Yirtqichi',        960,400000, 95, '🦁', 'Afsona',    'Chidamlilik va tezlikni so''nggi chegarasigacha sinaydi.', 74, 95, 10, 4, 'beast', false),
   (95, 'SAMO IMPERATORI',     'Yulduzlar Generali',         975,420000, 96, '⚔️', 'Afsona',    'Butun koinot arenalarining mag''lub bo''lmagan sardori.', 74, 102, 10, 5, 'warlord', false),
   (96, 'NEYTRON KOLOSSI',     'Gravitatsiya Dev',           990,440000, 96, '🗿', 'Afsona',    'Cheksiz og''irlik bilan to''ldirilgan so''nggi qalqon.', 75, 110, 10, 6, 'golem', false),
-  (97, 'PULSAR XUDOSI',       'Koinot Chaqmog''i',         1010,465000, 97, '⚡', 'Afsona',    'Har soniyada yorug''lik to''lqinlarini tarqatadi.', 75, 118, 10, 7, 'storm', false),
-  (98, 'ASTRA AJDARHO',       'Yulduzlar Qanoti',          1030,495000, 98, '🐉', 'Afsona',    'Oliy Xudoning so''nggi qo''riqchi ajdarhosi.', 76, 128, 10, 8, 'dragon', false),
-  (99, 'MUTLAQ TITAN',        '100-Sinov Ostonasi',        1050,530000, 99, '💪', 'Afsona',    'Pushup God darajasidan oldingi eng buyuk jang.', 78, 140, 10, 9, 'titan', false),
-  (100,'OLIY MUTLAQ XUDO',    'Pushup Legends · 100-Boss', 1080,650000,100, '👑', 'Afsona',    '10 xarita va 100 bossning eng oliy cho''qqisi! Yeng — bepul sanduq va mutlaq afsona maqomi!', 85, 260, 10, 10, 'void', true)
+  (97, 'PULSAR HUKMDORI',     'Koinot Chaqmog''i',         1010,465000, 97, '⚡', 'Afsona',    'Har soniyada yorug''lik to''lqinlarini tarqatadi.', 75, 118, 10, 7, 'storm', false),
+  (98, 'ASTRA AJDARHO',       'Yulduzlar Qanoti',          1030,495000, 98, '🐉', 'Afsona',    'Oliy Imperatorning so''nggi qo''riqchi ajdarhosi.', 76, 128, 10, 8, 'dragon', false),
+  (99, 'MUTLAQ TITAN',        '100-Sinov Ostonasi',        1050,530000, 99, '💪', 'Afsona',    'Oliy Afsona darajasidan oldingi eng buyuk jang.', 78, 140, 10, 9, 'titan', false),
+  (100,'OLIY IMPERATOR',      'Pushup Legends · 100-Boss', 1080,650000,100, '👑', 'Afsona',    '10 xarita va 100 bossning eng oliy cho''qqisi! Yeng — bepul sanduq va mutlaq afsona maqomi!', 85, 260, 10, 10, 'void', true)
 on conflict (id) do update set
   name = excluded.name,
   title = excluded.title,

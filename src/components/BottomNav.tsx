@@ -26,13 +26,13 @@ interface Props {
 const MAIN_TABS: { id: Page; key: string; Icon: typeof Home }[] = [
   { id: 'home', key: 'nav.home', Icon: Home },
   { id: 'battles', key: 'nav.battles', Icon: Swords },
-  { id: 'battlepass', key: 'nav.battlepass', Icon: Award },
+  { id: 'duels', key: 'nav.duels', Icon: Users },
   { id: 'shop', key: 'nav.shop', Icon: ShoppingBag }
 ];
 
 const MORE_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
-  { id: 'duels', key: 'nav.duels', Icon: Users },
   { id: 'ranking', key: 'nav.ranking', Icon: BarChart3 },
+  { id: 'battlepass', key: 'nav.battlepass', Icon: Award },
   { id: 'dailyrewards', key: 'nav.dailyrewards', Icon: Gift },
   { id: 'missions', key: 'nav.missions', Icon: Target },
   { id: 'achievements', key: 'nav.achievements', Icon: Trophy },
@@ -81,7 +81,7 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
             }`}
           >
             <MoreHorizontal className="w-5 h-5" />
-            <span>Menyu</span>
+            <span>{t('common.menu')}</span>
           </button>
         </div>
       </nav>
@@ -93,10 +93,10 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <span className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">Bo‘limlar</span>
+              <span className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">{t('common.sections')}</span>
               <button
                 type="button"
-                aria-label="Yopish"
+                aria-label={t('common.close')}
                 onClick={() => setOpen(false)}
                 className="p-2 rounded-lg text-[#9398A6] hover:text-[#F5F2EB] hover:bg-white/[0.05]"
               >

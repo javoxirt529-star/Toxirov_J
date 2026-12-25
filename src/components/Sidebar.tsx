@@ -11,10 +11,12 @@ import {
   User,
   Shield
 } from 'lucide-react';
-import type { Page } from '../App';
+import type { Page, Profile } from '../App';
 import type { Wallet } from '../lib/wallet';
+import { getLevelInfo } from '../levels';
 import { CurrencyIcon } from './CurrencyIcon';
 import { BrandCrest } from './BrandCrest';
+import { AvatarCircle } from './AvatarCircle';
 import { useT } from '../i18n';
 import type { Lang } from '../i18n/translations';
 
@@ -23,6 +25,7 @@ interface Props {
   onNavigate: (p: Page) => void;
   isAdmin: boolean;
   wallet: Wallet | null;
+  profile: Profile;
 }
 
 const PRIMARY_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
@@ -41,8 +44,9 @@ const PROGRESS_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
   { id: 'profile', key: 'nav.profile', Icon: User }
 ];
 
-export function Sidebar({ page, onNavigate, isAdmin, wallet }: Props) {
+export function Sidebar({ page, onNavigate, isAdmin, wallet, profile }: Props) {
   const { t, lang, setLang } = useT();
+  const lvl = getLevelInfo(profile.xp).level;
 
   const renderLink = (item: { id: Page; key: string; Icon: typeof Home }) => {
     const active = page === item.id;
@@ -78,6 +82,23 @@ export function Sidebar({ page, onNavigate, isAdmin, wallet }: Props) {
         </span>
       </button>
 
+      {/* Compact Player Card */}
+      <button
+        type="button"
+        onClick={() => onNavigate('profile')}
+        className="mb-3 w-full px-3 py-2.5 rounded-xl bg-[#14161D] hover:bg-[#1B1E28] border border-white/[0.08] flex items-center gap-3 text-left transition-colors shrink-0 cursor-pointer"
+      >
+        <AvatarCircle avatarId={profile.avatar_id} size="sm" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold text-[#F5F2EB] truncate leading-tight">
+            {profile.full_name}
+          </div>
+          <div className="text-[11px] font-mono text-[#EAB308] tabular-nums">
+            LVL {lvl}
+          </div>
+        </div>
+      </button>
+
       {/* Wallet readout */}
       <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-[#14161D] border border-white/[0.07] flex items-center gap-3 shrink-0">
         <CurrencyIcon size={22} />
@@ -94,7 +115,7 @@ export function Sidebar({ page, onNavigate, isAdmin, wallet }: Props) {
         <button
           type="button"
           onClick={() => onNavigate('admin')}
-          className={`mb-3 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+          className={`mb-3 w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
             page === 'admin'
               ? 'bg-[#FF5C1A] text-[#09090B] border-[#FF5C1A]'
               : 'bg-[#FF5C1A]/12 text-[#FF8047] border-[#FF5C1A]/35 hover:bg-[#FF5C1A]/20'
@@ -106,15 +127,15 @@ export function Sidebar({ page, onNavigate, isAdmin, wallet }: Props) {
       )}
 
       {/* Navigation */}
-      <nav className="flex flex-col gap-0.5 shrink-0" aria-label="Asosiy menyu">
-        <div className="px-3 pb-1 text-[11px] font-mono text-[#6E7382] tracking-wider">Arena</div>
+      <nav className="flex flex-col gap-0.5 shrink-0" aria-label={t('nav.groupArena')}>
+        <div className="px-3 pb-1 text-[11px] font-mono text-[#6E7382] tracking-wider">{t('nav.groupArena')}</div>
         {PRIMARY_ITEMS.map(renderLink)}
       </nav>
 
       <div className="my-3 h-px bg-white/[0.06] shrink-0" />
 
-      <nav className="flex flex-col gap-0.5 shrink-0" aria-label="Rivojlanish">
-        <div className="px-3 pb-1 text-[11px] font-mono text-[#6E7382] tracking-wider">Progress</div>
+      <nav className="flex flex-col gap-0.5 shrink-0" aria-label={t('nav.groupProgress')}>
+        <div className="px-3 pb-1 text-[11px] font-mono text-[#6E7382] tracking-wider">{t('nav.groupProgress')}</div>
         {PROGRESS_ITEMS.map(renderLink)}
       </nav>
 

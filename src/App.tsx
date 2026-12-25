@@ -18,9 +18,11 @@ import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
 import { BrandCrest } from './components/BrandCrest';
 import { CurrencyIcon } from './components/CurrencyIcon';
+import { AvatarCircle } from './components/AvatarCircle';
 import { OfflineBanner } from './components/OfflineBanner';
 import { InstallPrompt } from './components/InstallPrompt';
 import { Onboarding } from './components/Onboarding';
+import { useT } from './i18n';
 import { Home } from './pages/Home';
 import { Battles } from './pages/Battles';
 import { Ranking } from './pages/Ranking';
@@ -65,9 +67,11 @@ export interface Profile {
   referred_by: string | null;
   last_bonus_date: string | null;
   bonus_streak: number;
+  avatar_id?: string | null;
 }
 
 export default function App() {
+  const { t } = useT();
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -119,7 +123,9 @@ export default function App() {
         fetchWallet(uid)
       ]);
       if (prof) {
-        setProfile(prof as Profile);
+        const localAv = localStorage.getItem(`pl_avatar_${uid}`);
+        const merged = { ...(prof as Profile), avatar_id: (prof as Profile).avatar_id || localAv || 'cinder' };
+        setProfile(merged);
         setUserEmail(email);
         setWallet(wal);
         const bonusKey = `pl_welcome_seen_${uid}`;
@@ -217,7 +223,7 @@ export default function App() {
       <div className="min-h-screen bg-[#09090B] flex flex-col items-center justify-center gap-4">
         <BrandCrest size={48} />
         <div className="font-mono text-xs uppercase tracking-[0.22em] text-[#9398A6]">
-          Yuklanmoqda...
+          {t('common.loading')}
         </div>
       </div>
     );
@@ -235,24 +241,34 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#09090B] text-[#F5F2EB] flex">
-      <Sidebar page={page} onNavigate={navigate} isAdmin={isAdmin} wallet={wallet} />
+      <Sidebar page={page} onNavigate={navigate} isAdmin={isAdmin} wallet={wallet} profile={profile} />
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-[#0D0E12]/95 border-b border-white/[0.07] flex items-center justify-between">
+        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-[#0D0E12]/95 border-b border-white/[0.07] flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => navigate('home')}
-            className="flex items-center gap-2.5"
+            className="flex items-center gap-2.5 min-w-0"
           >
             <BrandCrest size={28} />
-            <span className="font-display text-xl font-extrabold uppercase tracking-wide text-[#F5F2EB] leading-none">
+            <span className="font-display text-xl font-extrabold uppercase tracking-wide text-[#F5F2EB] leading-none truncate">
               Pushup Legends
             </span>
           </button>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#14161D] border border-white/[0.08] font-mono text-xs font-bold tabular-nums">
-            <CurrencyIcon size={15} />
-            {(wallet?.balance ?? 0).toLocaleString()}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#14161D] border border-white/[0.08] font-mono text-xs font-bold tabular-nums">
+              <CurrencyIcon size={15} />
+              {(wallet?.balance ?? 0).toLocaleString()}
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('profile')}
+              aria-label={t('nav.profile')}
+              className="rounded-full focus:outline-none cursor-pointer"
+            >
+              <AvatarCircle avatarId={profile.avatar_id} size="sm" />
+            </button>
           </div>
         </header>
 
@@ -264,7 +280,7 @@ export default function App() {
           {page === 'home' && <Home profile={profile} onNavigate={navigate} wallet={wallet} refresh={loadUser} />}
           {page === 'battles' && <Battles profile={profile} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
           {page === 'ranking' && <Ranking profile={profile} />}
-          {page === 'duels' && <Duels profile={profile} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
+          {page === 'duels' && <Duels profile={profile} wallet={wallet} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
           {page === 'shop' && <Shop wallet={wallet} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
           {page === 'battlepass' && <BattlePass profile={profile} wallet={wallet} refresh={loadUser} />}
           {page === 'dailyrewards' && <DailyRewards refresh={loadUser} />}
@@ -305,14 +321,13 @@ export default function App() {
               <Gift className="w-8 h-8 text-[#FDE047]" />
             </div>
             <div className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#EAB308]">
-              Xush kelibsiz bonusi
+              {t('welcome.kicker')}
             </div>
             <h2 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] mt-1 leading-none">
               +{WELCOME_BONUS_YADRO} YADRO
             </h2>
             <p className="text-sm text-[#9398A6] mt-3 leading-relaxed">
-              Arenaga birinchi kirishingiz munosabati bilan hisobingizga{' '}
-              <b className="text-[#FDE047]">{WELCOME_BONUS_YADRO} YADRO</b> qo‘shildi! Endi Kul Vodiysi xaritasidan jangni boshlang.
+              {t('welcome.desc')}
             </p>
             <button
               type="button"
@@ -322,7 +337,7 @@ export default function App() {
               }}
               className="mt-6 w-full py-3.5 rounded-xl bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] font-display text-2xl font-extrabold uppercase tracking-wide transition-colors cursor-pointer"
             >
-              Xaritaga o‘tish
+              {t('welcome.cta')}
             </button>
           </div>
         </div>
