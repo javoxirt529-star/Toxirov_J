@@ -387,8 +387,10 @@ export function Camera({ onPushup, variant = 'card', perfectCount = 0 }: CameraP
   return (
     <div
       ref={containerRef}
-      className={`relative w-full overflow-hidden bg-[#09090B] touch-none ${
-        isFull ? 'h-full' : 'aspect-[4/3] max-h-[60dvh] sm:max-h-none rounded-xl border border-white/[0.08]'
+      className={`relative w-full overflow-hidden bg-[#09090B] ${
+        isFull
+          ? 'h-full touch-none'
+          : 'aspect-[4/3] max-h-[60dvh] sm:max-h-none rounded-xl border border-white/[0.08] touch-pan-y'
       }`}
     >
       <video
