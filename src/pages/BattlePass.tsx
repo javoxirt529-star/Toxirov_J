@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Award, Crown, Lock, Sparkles } from 'lucide-react';
+import { Award, Crown, Lock, RotateCw, Sparkles } from 'lucide-react';
 import type { Profile } from '../App';
 import type { Wallet } from '../lib/wallet';
 import { supabase, configured } from '../lib/supabase';
 import { loadDemoState, mutateDemo, pushDemoLedger } from '../lib/demoStore';
 import { normalizeBattlePassRewards } from '../lib/gameSync';
+import { GAME_CONFIG } from '../lib/gameConfig';
 import { getBattlePassXpForLevel } from '../levels';
 import { BattlePassTrack, type Reward } from '../components/BattlePassTrack';
 import { CurrencyIcon } from '../components/CurrencyIcon';
@@ -25,9 +26,9 @@ interface Props {
   refresh: () => Promise<void>;
 }
 
-const PREMIUM_COST = 500;
-const PAGE_SIZE = 100;
-const TOTAL_LEVELS = 500;
+const PREMIUM_COST = GAME_CONFIG.battlePassPremiumCost;
+const PAGE_SIZE = GAME_CONFIG.battlePassPageSize;
+const TOTAL_LEVELS = GAME_CONFIG.battlePassTotalLevels;
 
 function generateDemoRewards(): Reward[] {
   const milestones: Record<number, { name: string; free: number; prem: number; tier: string; item?: number }> = {
@@ -81,12 +82,14 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [track, setTrack] = useState<'free' | 'premium'>('free');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [claiming, setClaiming] = useState<number | null>(null);
   const [buyingPremium, setBuyingPremium] = useState(false);
   const [pageIdx, setPageIdx] = useState(0);
 
   async function load() {
     setLoading(true);
+    setLoadError(null);
     try {
       if (!configured) {
         const s = loadDemoState();
@@ -112,11 +115,13 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
         supabase.from('battle_pass_claims').select('level').eq('user_id', profile.id)
       ]);
 
-      if (stateError) {
-        toast('Battle Pass holati yuklanmadi', 'error');
-      }
-      if (rewardsError) {
-        toast('Battle Pass mukofotlari yuklanmadi', 'error');
+      const normalizedRewards = normalizeBattlePassRewards((rewardRows as unknown[] | null) ?? []);
+      if (stateError || rewardsError || normalizedRewards.length === 0) {
+        const msg = t('battlepass.loadError');
+        setLoadError(msg);
+        setRewards([]);
+        toast(msg, 'error');
+        return;
       }
 
       const st = (stateData as Partial<BPState> | null) ?? {};
@@ -129,9 +134,12 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
         claimed_milestones: st.claimed_milestones ?? [],
         claimed_levels: mergedClaims
       });
-      setRewards(normalizeBattlePassRewards((rewardRows as unknown[] | null) ?? []));
+      setRewards(normalizedRewards);
     } catch {
-      toast('Battle Pass yuklanmadi', 'error');
+      const msg = t('battlepass.loadError');
+      setLoadError(msg);
+      setRewards([]);
+      toast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -148,7 +156,7 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
   const xpPct = Math.min(100, ((bp?.xp ?? 0) / xpNeeded) * 100);
 
   async function handleBuyPremium() {
-    if (isPremium || buyingPremium) return;
+    if (isPremium || buyingPremium || loading || loadError || rewards.length === 0) return;
     if ((wallet?.balance ?? 0) < PREMIUM_COST) {
       toast(`Kamida ${PREMIUM_COST} YADRO kerak`, 'error');
       return;
@@ -297,9 +305,9 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
           ) : (
             <button
               type="button"
-              disabled={buyingPremium}
+              disabled={buyingPremium || loading || Boolean(loadError) || rewards.length === 0}
               onClick={handleBuyPremium}
-              className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 text-[#09090B] text-sm font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-50 disabled:cursor-not-allowed text-[#09090B] text-sm font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Crown className="w-4 h-4" />
               {buyingPremium ? t('common.loading') : t('battlepass.getPremium').split('·')[0].trim()}
@@ -363,6 +371,20 @@ export function BattlePass({ profile, wallet, refresh }: Props) {
           {Array.from({ length: 20 }).map((_, i) => (
             <div key={i} className="h-[126px] rounded-xl bg-[#111318] border border-white/[0.06] animate-pulse" />
           ))}
+        </div>
+      ) : loadError || rewards.length === 0 ? (
+        <div className="rounded-2xl bg-[#111318] border border-[#EF4444]/30 px-5 py-10 text-center space-y-4">
+          <p className="text-sm text-[#FCA5A5] max-w-md mx-auto">
+            {loadError || t('battlepass.loadError')}
+          </p>
+          <button
+            type="button"
+            onClick={load}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+          >
+            <RotateCw className="w-4 h-4" />
+            {t('battlepass.retry')}
+          </button>
         </div>
       ) : (
         <BattlePassTrack

@@ -13,9 +13,13 @@ import {
   Zap
 } from 'lucide-react';
 import type { Profile } from '../App';
-import { ACHIEVEMENTS } from '../achievements';
+import {
+  ACHIEVEMENTS,
+  getAchievementProgress,
+  getAchievementSummary
+} from '../achievements';
 import { fetchUserAchievements } from '../lib/data';
-import { getLevelInfo } from '../levels';
+import { useT } from '../i18n';
 
 interface Props {
   profile: Profile;
@@ -33,52 +37,45 @@ const ICONS: Record<string, typeof Trophy> = {
   calendar: Calendar
 };
 
-const CATEGORIES = [
-  { id: 'all', label: 'Barchasi' },
-  { id: 'pushups', label: 'Push-up' },
-  { id: 'bosses', label: 'Bosslar' },
-  { id: 'level', label: 'Daraja' },
-  { id: 'streak', label: 'Seriya' }
-] as const;
-
 export function Achievements({ profile }: Props) {
-  const [unlockedIds, setUnlockedIds] = useState<string[]>([]);
+  const { t } = useT();
+  const [serverIds, setServerIds] = useState<string[]>([]);
   const [cat, setCat] = useState<string>('all');
 
   useEffect(() => {
-    fetchUserAchievements().then(setUnlockedIds).catch(() => {});
+    fetchUserAchievements().then(setServerIds).catch(() => {});
   }, [profile.pushups, profile.completed.length, profile.xp]);
 
-  const lvl = getLevelInfo(profile.xp).level;
-  const visible = cat === 'all' ? ACHIEVEMENTS : ACHIEVEMENTS.filter((a) => a.category === cat);
-  const unlockedCount = ACHIEVEMENTS.filter((a) => unlockedIds.includes(a.id)).length;
+  const categories = [
+    { id: 'all', label: t('achievements.catAll') },
+    { id: 'pushups', label: t('achievements.catPushups') },
+    { id: 'bosses', label: t('achievements.catBosses') },
+    { id: 'level', label: t('achievements.catLevel') },
+    { id: 'streak', label: t('achievements.catStreak') }
+  ] as const;
 
-  function progressFor(category: string, req: number): number {
-    if (category === 'pushups') return Math.min(req, profile.pushups);
-    if (category === 'bosses') return Math.min(req, profile.completed.length);
-    if (category === 'level') return Math.min(req, lvl);
-    return Math.min(req, profile.best_streak);
-  }
+  const summary = getAchievementSummary(profile, serverIds);
+  const visible = cat === 'all' ? ACHIEVEMENTS : ACHIEVEMENTS.filter((a) => a.category === cat);
 
   return (
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
         <div>
           <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-            Yutuqlar
+            {t('achievements.title')}
           </h1>
           <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5 font-mono tabular-nums">
-            {unlockedCount} / {ACHIEVEMENTS.length} ochilgan
+            {summary.unlockedCount} / {summary.totalCount} {t('achievements.unlocked')}
           </p>
         </div>
 
         <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto no-scrollbar max-w-full">
-          {CATEGORIES.map((c) => (
+          {categories.map((c) => (
             <button
               key={c.id}
               type="button"
               onClick={() => setCat(c.id)}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 cat === c.id ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
               }`}
             >
@@ -90,9 +87,9 @@ export function Achievements({ profile }: Props) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {visible.map((a) => {
-          const unlocked = unlockedIds.includes(a.id);
+          const unlocked = summary.unlockedIds.includes(a.id);
           const Icon = ICONS[a.icon] ?? Trophy;
-          const prog = progressFor(a.category, a.requirement);
+          const prog = Math.min(a.requirement, getAchievementProgress(a, profile));
           const pct = Math.min(100, (prog / Math.max(1, a.requirement)) * 100);
 
           return (
@@ -125,17 +122,17 @@ export function Achievements({ profile }: Props) {
               </div>
 
               <div className="mt-auto space-y-1.5">
-                <div className="flex items-center justify-between font-mono text-[11px] tabular-nums">
+                <div className="flex items-center justify-between font-mono text-xs tabular-nums">
                   <span className="text-[#9398A6]">
                     {prog} / {a.requirement}
                   </span>
                   {unlocked ? (
                     <span className="inline-flex items-center gap-1 text-[#4ADE80] font-semibold">
-                      <Check className="w-3 h-3" /> Ochilgan
+                      <Check className="w-3 h-3" /> {t('achievements.statusUnlocked')}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[#6E7382]">
-                      <Lock className="w-3 h-3" /> Qulflangan
+                    <span className="inline-flex items-center gap-1 text-[#9398A6]">
+                      <Lock className="w-3 h-3" /> {t('achievements.statusLocked')}
                     </span>
                   )}
                 </div>

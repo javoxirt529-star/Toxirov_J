@@ -12,7 +12,10 @@ import { claimWelcomeBonus, fetchWallet, type Wallet } from './lib/wallet';
 import { syncPending } from './lib/offline';
 import { isOnboardingSeen, markOnboardingSeen } from './lib/settings';
 import { playBonusClaim } from './lib/sound';
-import { WELCOME_BONUS_YADRO } from './levels';
+import { WELCOME_BONUS_YADRO, getLevelInfo, getRank } from './levels';
+import { decodeLinkChallenge, type LinkChallengePayload } from './lib/viralFeatures';
+import { RankUpOverlay } from './components/RankUpOverlay';
+import { SpecialArenaModal } from './components/SurvivalModeModal';
 import { Auth } from './Auth';
 import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
@@ -34,12 +37,14 @@ import { Missions } from './pages/Missions';
 import { Achievements } from './pages/Achievements';
 import { Profile as ProfilePage } from './pages/Profile';
 import { Admin } from './pages/Admin';
+import { Clans } from './pages/Clans';
 
 export type Page =
   | 'home'
   | 'battles'
   | 'ranking'
   | 'duels'
+  | 'clans'
   | 'shop'
   | 'battlepass'
   | 'dailyrewards'
@@ -68,6 +73,9 @@ export interface Profile {
   last_bonus_date: string | null;
   bonus_streak: number;
   avatar_id?: string | null;
+  country?: string | null;
+  city?: string | null;
+  is_test?: boolean;
 }
 
 export default function App() {
@@ -80,8 +88,43 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showWelcomeBonus, setShowWelcomeBonus] = useState(false);
   const [floatGain, setFloatGain] = useState<{ id: number; amount: number } | null>(null);
+  const [launchBossId, setLaunchBossId] = useState<number | null>(null);
+  const [rankUpBanner, setRankUpBanner] = useState<{ level: number; previousTier: string } | null>(null);
+  const [incomingChallenge, setIncomingChallenge] = useState<LinkChallengePayload | null>(null);
+  const [activeChallengeFight, setActiveChallengeFight] = useState<LinkChallengePayload | null>(null);
 
   const isAdmin = Boolean(profile?.is_admin) && isOwnerEmail(userEmail);
+
+  // #6 Read incoming ?challenge=... URL parameter once on mount
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw = params.get('challenge');
+      const decoded = decodeLinkChallenge(raw);
+      if (decoded) setIncomingChallenge(decoded);
+    } catch {
+      // ignore invalid URL
+    }
+  }, []);
+
+  // #7 Detect rank promotion (e.g. V → VI) and show full-screen Rank-Up overlay
+  useEffect(() => {
+    if (!profile) return;
+    const lvl = getLevelInfo(profile.xp).level;
+    const rank = getRank(lvl);
+    const key = `pl_last_seen_tier_${profile.id}`;
+    try {
+      const prev = localStorage.getItem(key);
+      if (!prev) {
+        localStorage.setItem(key, rank.tier);
+      } else if (prev !== rank.tier) {
+        localStorage.setItem(key, rank.tier);
+        setRankUpBanner({ level: lvl, previousTier: prev });
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [profile?.id, profile?.xp]);
 
   const loadUser = useCallback(async () => {
     if (!configured) {
@@ -178,8 +221,8 @@ export default function App() {
   }, []);
 
   const handleDemoStart = useCallback(
-    (email: string, fullName?: string) => {
-      const { bonusAwarded } = signInDemoWithEmail(email, fullName);
+    (email: string, fullName?: string, location?: { country?: string | null; city?: string | null }) => {
+      const { bonusAwarded } = signInDemoWithEmail(email, fullName, location);
       loadUser();
       if (bonusAwarded > 0) {
         setShowWelcomeBonus(true);
@@ -220,7 +263,7 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#09090B] flex flex-col items-center justify-center gap-4">
+      <div className="min-h-dvh bg-[#09090B] flex flex-col items-center justify-center gap-4 px-4">
         <BrandCrest size={48} />
         <div className="font-mono text-xs uppercase tracking-[0.22em] text-[#9398A6]">
           {t('common.loading')}
@@ -240,17 +283,17 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-[#F5F2EB] flex">
+    <div className="min-h-dvh bg-[#09090B] text-[#F5F2EB] flex overflow-x-clip">
       <Sidebar page={page} onNavigate={navigate} isAdmin={isAdmin} wallet={wallet} profile={profile} />
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header */}
         <header className="lg:hidden sticky top-0 z-30 pt-[var(--safe-top)] bg-[#0D0E12]/95 border-b border-white/[0.07] backdrop-blur-sm">
-          <div className="h-13 px-3 sm:px-4 flex items-center justify-between gap-2">
+          <div className="h-14 pl-[max(0.75rem,var(--safe-left))] pr-[max(0.75rem,var(--safe-right))] sm:px-4 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => navigate('home')}
-              className="flex items-center gap-2 min-w-0"
+              className="flex items-center gap-2 min-w-0 min-h-[44px]"
             >
               <BrandCrest size={26} />
               <span className="font-display text-lg sm:text-xl font-extrabold uppercase tracking-wide text-[#F5F2EB] leading-none truncate">
@@ -275,14 +318,35 @@ export default function App() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 w-full max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-10 py-4 sm:py-6 pb-[calc(5.25rem+var(--safe-bottom))] lg:pb-10">
+        <main className="flex-1 w-full max-w-[1320px] mx-auto pl-[max(0.75rem,var(--safe-left))] pr-[max(0.75rem,var(--safe-right))] sm:px-6 lg:px-10 py-4 sm:py-6 pb-[calc(5.25rem+var(--safe-bottom))] lg:pb-10">
           <OfflineBanner />
           <InstallPrompt />
 
-          {page === 'home' && <Home profile={profile} onNavigate={navigate} wallet={wallet} refresh={loadUser} />}
-          {page === 'battles' && <Battles profile={profile} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
+          {page === 'home' && (
+            <Home
+              profile={profile}
+              onNavigate={navigate}
+              wallet={wallet}
+              refresh={loadUser}
+              onStartRevenge={(bossId) => {
+                setLaunchBossId(bossId);
+                navigate('battles');
+              }}
+            />
+          )}
+          {page === 'battles' && (
+            <Battles
+              profile={profile}
+              isAdmin={isAdmin}
+              refresh={loadUser}
+              onCurrencyGain={onCurrencyGain}
+              initialBossId={launchBossId}
+              onClearInitialBoss={() => setLaunchBossId(null)}
+            />
+          )}
           {page === 'ranking' && <Ranking profile={profile} />}
           {page === 'duels' && <Duels profile={profile} wallet={wallet} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
+          {page === 'clans' && <Clans profile={profile} />}
           {page === 'shop' && <Shop wallet={wallet} refresh={loadUser} onCurrencyGain={onCurrencyGain} />}
           {page === 'battlepass' && <BattlePass profile={profile} wallet={wallet} refresh={loadUser} />}
           {page === 'dailyrewards' && <DailyRewards refresh={loadUser} />}
@@ -318,7 +382,7 @@ export default function App() {
       {/* First-login +25 YADRO Welcome Bonus Modal */}
       {showWelcomeBonus && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl bg-[#111318] border border-[#EAB308]/45 p-7 text-center shadow-2xl">
+          <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#111318] border border-[#EAB308]/45 p-6 sm:p-7 text-center shadow-2xl">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-[#EAB308]/15 border border-[#EAB308]/40 flex items-center justify-center mb-4">
               <Gift className="w-8 h-8 text-[#FDE047]" />
             </div>
@@ -346,6 +410,77 @@ export default function App() {
       )}
 
       {showOnboarding && !showWelcomeBonus && <Onboarding onClose={() => setShowOnboarding(false)} />}
+
+      {/* #7 Global Rank-Up Celebration Overlay */}
+      {rankUpBanner && (
+        <RankUpOverlay
+          level={rankUpBanner.level}
+          previousTier={rankUpBanner.previousTier}
+          onClose={() => setRankUpBanner(null)}
+        />
+      )}
+
+      {/* #6 Incoming Link Challenge Banner */}
+      {incomingChallenge && !activeChallengeFight && (
+        <div
+          className="fixed inset-0 z-[125] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setIncomingChallenge(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#111318] border border-[#FF5C1A]/60 p-6 text-center space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#FF8047]">
+              {t('viral.linkChallengeTitle')}
+            </div>
+            <h2 className="font-display text-4xl font-black uppercase text-[#F5F2EB] leading-none">
+              {incomingChallenge.creator}
+            </h2>
+            <p className="font-mono text-sm text-[#E5E7EB]">
+              {incomingChallenge.reps} push-up · {incomingChallenge.timeSec}s
+            </p>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setIncomingChallenge(null)}
+                className="flex-1 min-h-[46px] rounded-xl border border-white/15 text-xs font-semibold text-[#C4C8D4] cursor-pointer"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveChallengeFight(incomingChallenge);
+                  setIncomingChallenge(null);
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('challenge');
+                    window.history.replaceState({}, '', url.pathname + url.search);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="flex-1 min-h-[46px] rounded-xl bg-[#FF5C1A] text-[#09090B] font-display text-xl font-extrabold uppercase cursor-pointer"
+              >
+                {t('viral.acceptChallenge')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeChallengeFight && (
+        <SpecialArenaModal
+          mode="challenge"
+          profile={profile}
+          refresh={loadUser}
+          onCurrencyGain={onCurrencyGain}
+          challengeCreator={activeChallengeFight.creator}
+          challengeTargetReps={activeChallengeFight.reps}
+          challengeTimeSec={activeChallengeFight.timeSec}
+          onClose={() => setActiveChallengeFight(null)}
+        />
+      )}
     </div>
   );
 }

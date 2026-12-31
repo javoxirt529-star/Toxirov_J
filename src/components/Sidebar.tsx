@@ -9,7 +9,8 @@ import {
   Target,
   Trophy,
   User,
-  Shield
+  Shield,
+  Flag
 } from 'lucide-react';
 import type { Page, Profile } from '../App';
 import type { Wallet } from '../lib/wallet';
@@ -32,6 +33,7 @@ const PRIMARY_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
   { id: 'home', key: 'nav.home', Icon: Home },
   { id: 'battles', key: 'nav.battles', Icon: Swords },
   { id: 'duels', key: 'nav.duels', Icon: Users },
+  { id: 'clans', key: 'nav.clans', Icon: Flag },
   { id: 'ranking', key: 'nav.ranking', Icon: BarChart3 },
   { id: 'shop', key: 'nav.shop', Icon: ShoppingBag }
 ];
@@ -69,7 +71,7 @@ export function Sidebar({ page, onNavigate, isAdmin, wallet, profile }: Props) {
   };
 
   return (
-    <aside className="hidden lg:flex flex-col w-[248px] shrink-0 bg-[#0D0E12] border-r border-white/[0.07] h-screen sticky top-0 px-4 py-4 select-none overflow-y-auto">
+    <aside className="hidden lg:flex flex-col w-[248px] shrink-0 bg-[#0D0E12] border-r border-white/[0.07] h-dvh sticky top-0 px-4 py-4 select-none overflow-y-auto">
       {/* Brand */}
       <button
         type="button"

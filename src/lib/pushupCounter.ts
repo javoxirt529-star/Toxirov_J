@@ -1,3 +1,5 @@
+import { GAME_CONFIG } from './gameConfig';
+
 export interface PosePoint {
   x: number;
   y: number;
@@ -11,8 +13,11 @@ export interface PushupConfig {
   straightAngle: number;
   maxBodyTiltDeg: number;
   minShoulderDrop: number;
+  minUpperArmDropRatio: number;
+  minDownHoldMs: number;
   minRepMs: number;
-  emaAlpha: number;
+  emaAlphaSlow: number;
+  emaAlphaFast: number;
   maxAngleJumpDeg: number;
   downDwellFrames: number;
   upDwellFrames: number;
@@ -21,17 +26,21 @@ export interface PushupConfig {
 }
 
 export const DEFAULT_PUSHUP_CONFIG: PushupConfig = {
-  minVisibility: 0.28,
-  downAngle: 102,
+  minVisibility: 0.36,
+  downAngle: 100,
   upAngle: 148,
   straightAngle: 138,
-  // Allows side-view horizontal plank AND slightly angled laptop/phone webcams
-  maxBodyTiltDeg: 58,
-  // Relative shoulder drop threshold (small enough for angled cams, strict enough against jitter)
-  minShoulderDrop: 0.022,
-  minRepMs: 580,
-  emaAlpha: 0.42,
-  maxAngleJumpDeg: 45,
+  // Allows horizontal side-view plank AND slightly angled floor phone/laptop webcams,
+  // while blocking upright standing/sitting cheating.
+  maxBodyTiltDeg: 52,
+  // Real body must actually descend — prevents cheating by bending elbows while staying still.
+  minShoulderDrop: 0.032,
+  minUpperArmDropRatio: 0.22,
+  minDownHoldMs: 110,
+  minRepMs: 650,
+  emaAlphaSlow: 0.28,
+  emaAlphaFast: 0.52,
+  maxAngleJumpDeg: 42,
   downDwellFrames: 2,
   upDwellFrames: 2,
   poseLostResetMs: 1100,
@@ -48,6 +57,8 @@ export interface PushupState {
   lastRepAt: number;
   lastSeenAt: number;
   repCount: number;
+  minDownAngle: number | null;
+  maxUpAngle: number | null;
 }
 
 export function createPushupState(): PushupState {
@@ -60,7 +71,9 @@ export function createPushupState(): PushupState {
     downEnteredAt: null,
     lastRepAt: -10000,
     lastSeenAt: 0,
-    repCount: 0
+    repCount: 0,
+    minDownAngle: null,
+    maxUpAngle: null
   };
 }
 
@@ -72,6 +85,10 @@ export interface PushupStepResult {
   phase: 'up' | 'down';
   status: string;
   anchor?: { x: number; y: number };
+  /** Clean-form crit metadata emitted when repCounted is true */
+  isPerfect?: boolean;
+  minDownDeg?: number;
+  maxUpDeg?: number;
 }
 
 // Standard MediaPipe BlazePose landmark indices
@@ -105,6 +122,10 @@ export function bodyTiltDeg(shoulder: PosePoint, hip: PosePoint): number {
   return Math.atan2(Math.abs(hip.y - shoulder.y), Math.abs(hip.x - shoulder.x)) * (180 / Math.PI);
 }
 
+function segmentLen(a: PosePoint, b: PosePoint): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 function computeDepthPct(angle: number, cfg: PushupConfig): number {
   const span = Math.max(1, cfg.upAngle - cfg.downAngle);
   const pct = ((cfg.upAngle - angle) / span) * 100;
@@ -118,16 +139,17 @@ function resetPoseTracking(state: PushupState) {
   state.downFrames = 0;
   state.upFrames = 0;
   state.downEnteredAt = null;
+  state.minDownAngle = null;
+  state.maxUpAngle = null;
 }
 
 /**
- * Pure frame processor for MediaPipe Pushup detection.
- * Features:
- * - Both-arm averaging when visible (reduces single-side occlusion jitter)
- * - EMA angle smoothing with outlier jump clamping
- * - Continuous shoulder Y baseline tracking while at the top ('up' phase)
- * - Multi-frame dwell confirmation to reject noisy single-frame dips/spikes
- * - Tolerant body-tilt & ankle straightness checks (side OR angled webcams)
+ * Hardened real-time MediaPipe Push-up frame processor.
+ * - Averages both arms when clearly visible (eliminates single-side jitter)
+ * - Adaptive EMA smoothing (steady at rest, fast on real movement) with outlier jump clamp
+ * - Strictly requires BOTH elbow flexion AND vertical shoulder drop scaled to upper-arm length
+ * - Rejects upright standing/sitting cheating, shallow half-reps, single-frame spikes, and rapid bounces
+ * - Evaluates body straightness when ankles are visible
  */
 export function processPushupFrame(
   state: PushupState,
@@ -166,7 +188,7 @@ export function processPushupFrame(
       angle: state.smoothedAngle !== null ? Math.round(state.smoothedAngle) : null,
       depthPct: 0,
       phase: state.phase,
-      status: 'Qo‘llaringiz aniq ko‘rinsin'
+      status: 'Qo‘l va yelkalaringiz aniq ko‘rinsin'
     };
   }
 
@@ -177,31 +199,30 @@ export function processPushupFrame(
   const lAngle = leftValid ? angleAt(pose[IDX_LS], pose[IDX_LE], pose[IDX_LW]) : null;
   const rAngle = rightValid ? angleAt(pose[IDX_RS], pose[IDX_RE], pose[IDX_RW]) : null;
 
-  // When both arms are clearly visible (e.g. front/angled view), blend them for stability
-  let rawAngle: number;
-  if (lAngle !== null && rAngle !== null && Math.min(leftVis, rightVis) >= 0.45) {
-    rawAngle = (lAngle + rAngle) / 2;
-  } else {
-    rawAngle = useLeft ? (lAngle ?? rAngle ?? 0) : (rAngle ?? lAngle ?? 0);
-  }
+  const bothClear = leftValid && rightValid && Math.min(leftVis, rightVis) >= 0.48;
+  const rawAngle = bothClear && lAngle !== null && rAngle !== null
+    ? (lAngle + rAngle) / 2
+    : useLeft ? (lAngle ?? rAngle ?? 0) : (rAngle ?? lAngle ?? 0);
 
   const sh = pose[useLeft ? IDX_LS : IDX_RS];
-  const shoulderY =
-    leftValid && rightValid && Math.min(leftVis, rightVis) >= 0.45
-      ? (pose[IDX_LS].y + pose[IDX_RS].y) / 2
-      : sh.y;
+  const el = pose[useLeft ? IDX_LE : IDX_RE];
+  const shoulderY = bothClear ? (pose[IDX_LS].y + pose[IDX_RS].y) / 2 : sh.y;
+  const upperArmLen = bothClear
+    ? (segmentLen(pose[IDX_LS], pose[IDX_LE]) + segmentLen(pose[IDX_RS], pose[IDX_RE])) / 2
+    : segmentLen(sh, el);
+  const requiredDrop = Math.max(cfg.minShoulderDrop, upperArmLen * cfg.minUpperArmDropRatio);
 
   const hipL = pose[IDX_LH];
   const hipR = pose[IDX_RH];
   const hip = vis(pose, IDX_LH) >= vis(pose, IDX_RH) ? hipL : hipR;
   const hasHip = Boolean(hip && (hip.visibility ?? 1) >= cfg.minVisibility);
 
-  // Guard against extreme standing/upright frames (with hysteresis so angled cams stay active)
+  // Strict anti-upright guard (blocks standing/sitting arm-bends)
   if (hasHip && bodyTiltDeg(sh, hip) > cfg.maxBodyTiltDeg) {
     state.downFrames = 0;
     state.upFrames = 0;
     state.downEnteredAt = null;
-    if (nowMs - state.lastSeenAt > 400) {
+    if (nowMs - state.lastSeenAt > 350) {
       resetPoseTracking(state);
     }
     state.lastSeenAt = nowMs;
@@ -216,7 +237,7 @@ export function processPushupFrame(
 
   state.lastSeenAt = nowMs;
 
-  // Outlier clamp + EMA smoothing
+  // Outlier clamp + adaptive EMA smoothing
   if (state.smoothedAngle === null) {
     state.smoothedAngle = rawAngle;
   } else {
@@ -225,16 +246,17 @@ export function processPushupFrame(
       Math.abs(delta) > cfg.maxAngleJumpDeg
         ? state.smoothedAngle + Math.sign(delta) * cfg.maxAngleJumpDeg
         : rawAngle;
-    state.smoothedAngle = state.smoothedAngle + cfg.emaAlpha * (clamped - state.smoothedAngle);
+    const alpha = Math.abs(clamped - state.smoothedAngle) >= 8 ? cfg.emaAlphaFast : cfg.emaAlphaSlow;
+    state.smoothedAngle = state.smoothedAngle + alpha * (clamped - state.smoothedAngle);
   }
 
   const angle = state.smoothedAngle;
   const depthPct = computeDepthPct(angle, cfg);
 
-  // Optional body-straightness check ONLY when ankle is strongly visible
+  // Optional body-straightness check when ankle is clearly visible
   let bodyStraight = true;
   const ankle = pose[useLeft ? IDX_LA : IDX_RA];
-  if (hasHip && ankle && (ankle.visibility ?? 0) >= 0.55) {
+  if (hasHip && ankle && (ankle.visibility ?? 0) >= 0.5) {
     if (angleAt(sh, hip, ankle) < cfg.straightAngle) {
       bodyStraight = false;
     }
@@ -252,15 +274,16 @@ export function processPushupFrame(
   if (state.phase === 'up') {
     state.upFrames = 0;
 
-    // Continuously track highest shoulder position (smallest Y) while arms are near top
+    // Continuously track highest shoulder baseline while arms are straight near top
     if (angle >= cfg.upAngle - 12) {
+      state.maxUpAngle = state.maxUpAngle === null ? angle : Math.max(state.maxUpAngle, angle);
       if (state.upShoulderY === null) {
         state.upShoulderY = shoulderY;
       } else if (shoulderY < state.upShoulderY) {
         state.upShoulderY = shoulderY;
       } else {
-        // Gentle drift downward so standing up / moving mat never traps baseline
-        state.upShoulderY = state.upShoulderY + 0.08 * (shoulderY - state.upShoulderY);
+        // Gentle drift prevents stale baseline if player shifts slightly on the floor
+        state.upShoulderY = state.upShoulderY + 0.05 * (shoulderY - state.upShoulderY);
       }
     } else if (state.upShoulderY === null) {
       state.upShoulderY = shoulderY;
@@ -268,10 +291,10 @@ export function processPushupFrame(
 
     if (angle <= cfg.downAngle) {
       const shoulderDrop = shoulderY - (state.upShoulderY ?? shoulderY);
-      // Accept drop either via shoulder displacement OR deep elbow bend (<= downAngle - 14)
-      const deepEnough = shoulderDrop >= cfg.minShoulderDrop || angle <= cfg.downAngle - 14;
-      if (deepEnough) {
+      // STRICT anti-cheat: must lower shoulder relative to arm length — elbow curl alone won't count!
+      if (shoulderDrop >= requiredDrop) {
         state.downFrames += 1;
+        state.minDownAngle = state.minDownAngle === null ? angle : Math.min(state.minDownAngle, angle);
         if (state.downFrames >= cfg.downDwellFrames) {
           state.phase = 'down';
           state.downEnteredAt = nowMs;
@@ -281,7 +304,7 @@ export function processPushupFrame(
             angle: Math.round(angle),
             depthPct,
             phase: 'down',
-            status: 'Endi to‘liq yuqoriga ko‘tariling!'
+            status: 'Endi to‘liq yuqoriga!'
           };
         }
         return {
@@ -298,7 +321,7 @@ export function processPushupFrame(
         angle: Math.round(angle),
         depthPct,
         phase: 'up',
-        status: 'Pastroq tushing!'
+        status: 'Ko‘krakni pastga tushiring!'
       };
     }
 
@@ -308,11 +331,12 @@ export function processPushupFrame(
       angle: Math.round(angle),
       depthPct,
       phase: 'up',
-      status: angle < cfg.upAngle - 10 ? 'Ko‘krakni pastroq tushiring' : 'Push-up boshlang!'
+      status: angle < cfg.upAngle - 10 ? 'Pastroq tushing!' : 'Push-up boshlang!'
     };
   }
 
-  // phase === 'down': wait for clean extension back up
+  // phase === 'down': track deepest elbow bend & wait for clean extension back up
+  state.minDownAngle = state.minDownAngle === null ? angle : Math.min(state.minDownAngle, angle);
   if (angle >= cfg.upAngle) {
     if (!bodyStraight) {
       state.upFrames = 0;
@@ -325,19 +349,30 @@ export function processPushupFrame(
       };
     }
     state.upFrames += 1;
+    state.maxUpAngle = state.maxUpAngle === null ? angle : Math.max(state.maxUpAngle, angle);
     if (state.upFrames >= cfg.upDwellFrames) {
+      const heldLongEnough =
+        state.downEnteredAt === null || nowMs - state.downEnteredAt >= cfg.minDownHoldMs;
+      const minDownDeg = Math.round(state.minDownAngle ?? angle);
+      const maxUpDeg = Math.round(Math.max(state.maxUpAngle ?? angle, angle));
+      const isPerfect =
+        minDownDeg <= GAME_CONFIG.perfectElbowDownMaxDeg &&
+        maxUpDeg >= GAME_CONFIG.perfectElbowUpMinDeg;
+
       state.upFrames = 0;
       state.phase = 'up';
       state.downEnteredAt = null;
       state.upShoulderY = shoulderY;
+      state.minDownAngle = null;
+      state.maxUpAngle = angle;
 
-      if (nowMs - state.lastRepAt < cfg.minRepMs) {
+      if (!heldLongEnough || nowMs - state.lastRepAt < cfg.minRepMs) {
         return {
           repCounted: false,
           angle: Math.round(angle),
           depthPct,
           phase: 'up',
-          status: 'Biroz sekinroq va aniqroq!'
+          status: 'Sekinroq va toza bajaring!'
         };
       }
 
@@ -348,8 +383,11 @@ export function processPushupFrame(
         angle: Math.round(angle),
         depthPct: 0,
         phase: 'up',
-        status: 'Zo‘r! +1',
-        anchor: { x: sh.x, y: sh.y }
+        status: isPerfect ? 'TOZA! ×2 KRIT!' : 'Zo‘r! +1',
+        anchor: { x: sh.x, y: sh.y },
+        isPerfect,
+        minDownDeg,
+        maxUpDeg
       };
     }
   } else {

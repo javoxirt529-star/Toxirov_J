@@ -325,8 +325,8 @@ export function DropOpeningModal({
                   <Shield className="w-3.5 h-3.5 text-[#22C55E]" />
                   <span className="truncate">
                     {result.rng_proof.algorithm === 'pgcrypto-gen_random_bytes-64bit'
-                      ? 'Server CSPRNG bilan tasdiqlangan'
-                      : 'Demo ko‘rinish (sinov rejimi)'}
+                      ? 'Server tomonidan adolatli tasdiqlangan'
+                      : 'Mashq rejimi natijasi'}
                   </span>
                 </div>
               )}

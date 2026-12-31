@@ -11,6 +11,8 @@ import {
 import { CurrencyIcon } from '../components/CurrencyIcon';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/Toast';
+import { useT } from '../i18n';
+import type { Lang } from '../i18n/translations';
 
 interface Props {
   profile: Profile;
@@ -24,7 +26,67 @@ const DIFF_COLORS: Record<string, string> = {
   extreme: '#F43F5E'
 };
 
+/** Translates known server/English quest titles & descriptions into player's language. */
+const QUEST_LOCALES: Record<string, Record<Lang, { title: string; desc: string }>> = {
+  daily_push_20: {
+    uz: { title: 'Isinish: 20 push-up', desc: 'Bugungi mashg‘ulotda 20 ta to‘g‘ri push-up bajaring.' },
+    ru: { title: 'Разминка: 20 отжиманий', desc: 'Выполните 20 чистых отжиманий за сегодня.' },
+    en: { title: 'Warm-up: 20 push-ups', desc: 'Complete 20 clean push-ups today.' }
+  },
+  daily_boss_1: {
+    uz: { title: 'Arena sinovi', desc: 'Bugun kamida 1 ta bossni mag‘lub eting.' },
+    ru: { title: 'Испытание арены', desc: 'Победите хотя бы 1 босса сегодня.' },
+    en: { title: 'Arena Trial', desc: 'Defeat at least 1 boss today.' }
+  },
+  daily_push_50: {
+    uz: { title: 'Temir seriya: 50 push-up', desc: 'Bir kunda 50 ta push-up bilan kuchingizni isbotlang.' },
+    ru: { title: 'Железная серия: 50 отжиманий', desc: 'Докажите силу: 50 отжиманий за один день.' },
+    en: { title: 'Iron Set: 50 push-ups', desc: 'Prove your strength with 50 push-ups in a day.' }
+  },
+  weekly_push_200: {
+    uz: { title: 'Haftalik intizom', desc: 'Hafta davomida 200 ta push-up bajaring.' },
+    ru: { title: 'Недельная дисциплина', desc: 'Выполните 200 отжиманий за неделю.' },
+    en: { title: 'Weekly Discipline', desc: 'Complete 200 push-ups this week.' }
+  },
+  weekly_boss_5: {
+    uz: { title: 'Boss ovchisi', desc: 'Bir haftada 5 ta bossni mag‘lub eting.' },
+    ru: { title: 'Охотник на боссов', desc: 'Победите 5 боссов за неделю.' },
+    en: { title: 'Boss Hunter', desc: 'Defeat 5 bosses this week.' }
+  },
+  chain_novice_path: {
+    uz: { title: 'Yangi jangchi yo‘li', desc: '3 bosqichli boshlang‘ich sinovni yakunlang va noyob mukofot oling.' },
+    ru: { title: 'Путь новичка', desc: 'Пройдите 3 этапа и получите награду.' },
+    en: { title: 'Novice Path', desc: 'Complete the 3-step starter challenge for a bonus reward.' }
+  },
+  chain_boss_hunter: {
+    uz: { title: 'Titanlar ovchisi', desc: 'Eng og‘ir 3 bosqichli arena zanjiri.' },
+    ru: { title: 'Охотник на титанов', desc: 'Сложнейшая 3-этапная цепочка арены.' },
+    en: { title: 'Titan Hunter', desc: 'The toughest 3-step arena challenge chain.' }
+  }
+};
+
+function translateRawEnglishTitle(raw: string, target: number, category: string, lang: Lang): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes('push-up') || lower.includes('pushup') || category === 'pushups') {
+    if (lang === 'uz') return `${target} ta push-up bajaring`;
+    if (lang === 'ru') return `Выполните ${target} отжиманий`;
+    return `Do ${target} push-ups`;
+  }
+  if (lower.includes('boss') || category === 'bosses' || category === 'bosses_defeated') {
+    if (lang === 'uz') return `${target} ta bossni yenging`;
+    if (lang === 'ru') return `Победите ${target} боссов`;
+    return `Defeat ${target} bosses`;
+  }
+  if (lower.includes('duel') || category === 'duels' || category === 'duels_won') {
+    if (lang === 'uz') return `${target} ta duelta g‘alaba qozoning`;
+    if (lang === 'ru') return `Победите в ${target} дуэлях`;
+    return `Win ${target} duels`;
+  }
+  return raw;
+}
+
 export function Missions({ refresh }: Props) {
+  const { t, lang } = useT();
   const toast = useToast();
   const [state, setState] = useState<QuestState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,7 +99,7 @@ export function Missions({ refresh }: Props) {
       const qs = await getQuestState();
       setState(qs);
     } catch {
-      toast('Vazifalar yuklanmadi', 'error');
+      toast(t('missions.loadError'), 'error');
     } finally {
       setLoading(false);
     }
@@ -52,10 +114,10 @@ export function Missions({ refresh }: Props) {
     setBusyKey(`q-${q.id}`);
     try {
       const res = await claimQuestReward(q.id, q.period_start);
-      toast(`Mukofot olindi: +${res.xp_gained} XP · +${res.currency_gained} YADRO`, 'success');
+      toast(`${t('missions.claimed')}: +${res.xp_gained} XP · +${res.currency_gained} YADRO`, 'success');
       await Promise.all([load(), refresh()]);
     } catch (e) {
-      toast((e as Error).message || 'Mukofot olinmadi', 'error');
+      toast((e as Error).message || t('common.error'), 'error');
     } finally {
       setBusyKey(null);
     }
@@ -65,13 +127,45 @@ export function Missions({ refresh }: Props) {
     setBusyKey(`c-${chainKey}`);
     try {
       await startQuestChain(chainKey);
-      toast('Zanjir boshlandi', 'success');
+      toast(t('missions.chainStarted'), 'success');
       await load();
     } catch (e) {
-      toast((e as Error).message || 'Zanjir boshlanmadi', 'error');
+      toast((e as Error).message || t('common.error'), 'error');
     } finally {
       setBusyKey(null);
     }
+  }
+
+  function diffLabel(diff: string): string {
+    const d = diff.toLowerCase();
+    if (d === 'easy') return t('missions.diffEasy');
+    if (d === 'medium') return t('missions.diffMedium');
+    if (d === 'hard') return t('missions.diffHard');
+    if (d === 'extreme') return t('missions.diffExtreme');
+    return diff;
+  }
+
+  function catLabel(cat: string): string {
+    const c = cat.toLowerCase();
+    if (c.includes('push')) return t('missions.catPushups');
+    if (c.includes('boss')) return t('missions.catBosses');
+    if (c.includes('duel')) return t('missions.catDuels');
+    if (c.includes('streak')) return t('missions.catStreak');
+    return cat;
+  }
+
+  function localizedQuestText(q: QuestWithProgress): { title: string; desc: string } {
+    const mapped = QUEST_LOCALES[q.key]?.[lang];
+    if (mapped) return mapped;
+    // If server returned English text while user is in Uzbek/Russian, localize safely
+    const looksEnglish = /[a-z]{3,}/i.test(q.title) && !/[‘’'ўқғҳёя]/i.test(q.title) && lang !== 'en';
+    if (looksEnglish) {
+      return {
+        title: translateRawEnglishTitle(q.title, q.target, q.category, lang),
+        desc: translateRawEnglishTitle(q.description || q.title, q.target, q.category, lang)
+      };
+    }
+    return { title: q.title, desc: q.description };
   }
 
   const dailyList = state?.daily ?? [];
@@ -82,6 +176,7 @@ export function Missions({ refresh }: Props) {
     const pct = Math.min(100, (q.progress / Math.max(1, q.target)) * 100);
     const diffColor = DIFF_COLORS[q.difficulty] ?? '#9398A6';
     const busy = busyKey === `q-${q.id}`;
+    const txt = localizedQuestText(q);
 
     return (
       <div
@@ -91,25 +186,25 @@ export function Missions({ refresh }: Props) {
         }`}
       >
         <div className="flex-1 min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2 text-[10px] sm:text-[11px] font-mono">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
             <span className="uppercase font-semibold" style={{ color: diffColor }}>
-              {q.difficulty}
+              {diffLabel(q.difficulty)}
             </span>
             <span className="text-white/20">·</span>
-            <span className="text-[#9398A6] uppercase">{q.category}</span>
+            <span className="text-[#9398A6] uppercase">{catLabel(q.category)}</span>
           </div>
 
           <div>
             <h3 className="font-display text-xl sm:text-2xl font-bold uppercase text-[#F5F2EB] leading-tight">
-              {q.title}
+              {txt.title}
             </h3>
-            <p className="text-xs text-[#9398A6] mt-0.5">{q.description}</p>
+            <p className="text-xs sm:text-sm text-[#9398A6] mt-0.5">{txt.desc}</p>
           </div>
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between font-mono text-xs tabular-nums">
               <span className="text-[#9398A6]">
-                Jarayon: <b className="text-[#F5F2EB]">{q.progress}</b> / {q.target}
+                {t('missions.chainProgress')}: <b className="text-[#F5F2EB]">{q.progress}</b> / {q.target}
               </span>
               <span className="text-[#C4C8D4]">{Math.round(pct)}%</span>
             </div>
@@ -124,7 +219,7 @@ export function Missions({ refresh }: Props) {
 
         {/* Rewards & Action */}
         <div className="sm:w-[190px] shrink-0 flex flex-wrap sm:flex-col items-center sm:items-end justify-between gap-2.5 sm:gap-3 border-t sm:border-t-0 sm:border-l border-white/[0.06] pt-3 sm:pt-0 sm:pl-5">
-          <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-x-3 gap-y-1 font-mono text-[11px] sm:text-xs tabular-nums">
+          <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
             <span className="inline-flex items-center gap-1 text-[#FF8047] font-semibold whitespace-nowrap">
               <Zap className="w-3.5 h-3.5 shrink-0" /> +{q.reward_xp} XP
             </span>
@@ -138,19 +233,19 @@ export function Missions({ refresh }: Props) {
 
           {q.claimed ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#22C55E]/15 text-[#4ADE80] text-xs font-bold uppercase whitespace-nowrap">
-              <Check className="w-3.5 h-3.5" /> Olindi
+              <Check className="w-3.5 h-3.5" /> {t('missions.claimed')}
             </span>
           ) : q.can_claim ? (
             <button
               type="button"
               disabled={busy}
               onClick={() => handleClaim(q)}
-              className="px-4 py-2 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer"
+              className="px-4 py-2 min-h-[42px] rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer"
             >
-              {busy ? '...' : 'Olish'}
+              {busy ? '...' : t('missions.claim')}
             </button>
           ) : (
-            <span className="text-[11px] sm:text-xs font-mono text-[#6E7382] whitespace-nowrap">Jarayonda</span>
+            <span className="text-xs font-mono text-[#9398A6] whitespace-nowrap">{t('missions.inProgress')}</span>
           )}
         </div>
       </div>
@@ -161,25 +256,25 @@ export function Missions({ refresh }: Props) {
     <div className="space-y-5 sm:space-y-6">
       <div>
         <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
-          Vazifalar
+          {t('missions.title')}
         </h1>
         <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5">
-          Kunlik, haftalik va zanjirli topshiriqlar orqali XP va YADRO yig‘ing.
+          {t('missions.subtitle')}
         </p>
       </div>
 
       {/* Tabs */}
       <div className="flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] overflow-x-auto no-scrollbar w-fit max-w-full">
         {([
-          { id: 'daily', label: `Kunlik (${dailyList.length})` },
-          { id: 'weekly', label: `Haftalik (${weeklyList.length})` },
-          { id: 'chains', label: `Zanjirlar (${chainsList.length})` }
+          { id: 'daily', label: `${t('missions.dailyTab')} (${dailyList.length})` },
+          { id: 'weekly', label: `${t('missions.weeklyTab')} (${weeklyList.length})` },
+          { id: 'chains', label: `${t('missions.chainsTab')} (${chainsList.length})` }
         ] as const).map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 sm:px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               tab === item.id ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
             }`}
           >
@@ -197,7 +292,7 @@ export function Missions({ refresh }: Props) {
       ) : tab === 'daily' ? (
         dailyList.length === 0 ? (
           <div className="bg-[#111318] border border-white/[0.08] rounded-xl">
-            <EmptyState icon={<Target className="w-5 h-5" />} title="Kunlik vazifalar yo‘q" />
+            <EmptyState icon={<Target className="w-5 h-5" />} title={t('missions.emptyDaily')} />
           </div>
         ) : (
           <div className="space-y-3">{dailyList.map(renderQuestRow)}</div>
@@ -205,14 +300,14 @@ export function Missions({ refresh }: Props) {
       ) : tab === 'weekly' ? (
         weeklyList.length === 0 ? (
           <div className="bg-[#111318] border border-white/[0.08] rounded-xl">
-            <EmptyState icon={<Target className="w-5 h-5" />} title="Haftalik vazifalar yo‘q" />
+            <EmptyState icon={<Target className="w-5 h-5" />} title={t('missions.emptyWeekly')} />
           </div>
         ) : (
           <div className="space-y-3">{weeklyList.map(renderQuestRow)}</div>
         )
       ) : chainsList.length === 0 ? (
         <div className="bg-[#111318] border border-white/[0.08] rounded-xl">
-          <EmptyState icon={<Link2 className="w-5 h-5" />} title="Vazifa zanjirlari yo‘q" />
+          <EmptyState icon={<Link2 className="w-5 h-5" />} title={t('missions.noChains')} />
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -221,19 +316,20 @@ export function Missions({ refresh }: Props) {
             const target = cs.step_quest?.target_json?.value ?? 1;
             const stepPct = Math.min(100, (cs.step_progress / Math.max(1, target)) * 100);
             const busy = busyKey === `c-${cs.chain.key}`;
+            const chainLoc = QUEST_LOCALES[cs.chain.key]?.[lang];
 
             return (
               <div
                 key={cs.chain.key}
-                className="rounded-xl bg-[#111318] border border-white/[0.08] p-6 flex flex-col gap-4"
+                className="rounded-xl bg-[#111318] border border-white/[0.08] p-5 sm:p-6 flex flex-col gap-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="font-mono text-[11px] uppercase tracking-wider text-[#9398A6]">
-                      Bosqich {cs.current_step} / {totalSteps}
+                      {t('missions.currentStep')} {cs.current_step} / {totalSteps}
                     </div>
-                    <h3 className="font-display text-3xl font-bold uppercase text-[#F5F2EB] leading-tight mt-0.5">
-                      {cs.chain.title}
+                    <h3 className="font-display text-2xl sm:text-3xl font-bold uppercase text-[#F5F2EB] leading-tight mt-0.5">
+                      {chainLoc?.title ?? cs.chain.title}
                     </h3>
                   </div>
                   <div className="font-mono text-xs text-right tabular-nums shrink-0">
@@ -244,7 +340,7 @@ export function Missions({ refresh }: Props) {
                   </div>
                 </div>
 
-                <p className="text-xs text-[#9398A6]">{cs.chain.description}</p>
+                <p className="text-xs sm:text-sm text-[#9398A6]">{chainLoc?.desc ?? cs.chain.description}</p>
 
                 {/* Step dots */}
                 <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }}>
@@ -260,7 +356,9 @@ export function Missions({ refresh }: Props) {
 
                 {cs.started && !cs.completed && cs.step_quest && (
                   <div className="rounded-lg bg-[#171A22] border border-white/[0.06] p-3.5 space-y-2">
-                    <div className="text-sm font-semibold text-[#F5F2EB]">{cs.step_quest.title}</div>
+                    <div className="text-sm font-semibold text-[#F5F2EB]">
+                      {translateRawEnglishTitle(cs.step_quest.title, target, cs.step_quest.category, lang)}
+                    </div>
                     <div className="flex items-center justify-between font-mono text-xs tabular-nums text-[#9398A6]">
                       <span>{cs.step_progress} / {target}</span>
                       <span>{Math.round(stepPct)}%</span>
@@ -274,20 +372,20 @@ export function Missions({ refresh }: Props) {
                 <div className="mt-auto pt-2">
                   {cs.completed ? (
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4ADE80] uppercase">
-                      <Check className="w-4 h-4" /> Zanjir yakunlandi
+                      <Check className="w-4 h-4" /> {t('missions.chainCompleted')}
                     </span>
                   ) : !cs.started ? (
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => handleStartChain(cs.chain.key)}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" fill="currentColor" />
-                      {busy ? 'Boshlanmoqda...' : 'Zanjirni boshlash'}
+                      {busy ? t('missions.starting') : t('missions.startChain')}
                     </button>
                   ) : (
-                    <span className="text-xs font-mono text-[#FF8047]">Faol sinov</span>
+                    <span className="text-xs font-mono text-[#FF8047]">{t('missions.activeTrial')}</span>
                   )}
                 </div>
               </div>

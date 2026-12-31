@@ -103,7 +103,7 @@ export function AchievementCard({ profile, wallet }: Props) {
     ctx.fillStyle = '#9398A6';
     ctx.font = '500 26px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('pushup-legends-javox.netlify.app', W / 2, H - 110);
+    ctx.fillText('toxirov-j.netlify.app', W / 2, H - 110);
     return canvas;
   }
 
@@ -145,22 +145,22 @@ export function AchievementCard({ profile, wallet }: Props) {
   }
 
   return (
-    <div className="bg-[#111318] border border-white/[0.08] rounded-xl p-6 flex flex-col sm:flex-row gap-6 items-start">
+    <div className="bg-[#111318] border border-white/[0.08] rounded-xl p-4 sm:p-6 flex flex-col sm:flex-row gap-4 sm:gap-6 items-center sm:items-start text-center sm:text-left">
       <canvas
         ref={canvasRef}
-        className="w-[120px] h-[213px] rounded-lg border border-white/10 shrink-0"
+        className="w-[120px] h-[213px] max-w-full rounded-lg border border-white/10 shrink-0"
         aria-label="Yutuq kartochkasi"
       />
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 w-full">
         <h3 className="font-display text-2xl font-bold uppercase text-[#F5F2EB] mb-1">Natija kartochkasi</h3>
-        <p className="text-sm text-[#9398A6] mb-5">
+        <p className="text-sm text-[#9398A6] mb-4 sm:mb-5">
           Telegram yoki Instagram Story uchun 1080×1920 formatdagi shaxsiy jangchi kartochkangiz.
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap justify-center sm:justify-start gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={share}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-sm font-bold transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
           >
             <Share2 className="w-4 h-4" />
             Ulashish
@@ -168,7 +168,7 @@ export function AchievementCard({ profile, wallet }: Props) {
           <button
             type="button"
             onClick={download}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/12 text-[#F5F2EB] hover:bg-white/[0.04] text-sm font-semibold transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg border border-white/12 text-[#F5F2EB] hover:bg-white/[0.04] text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
           >
             <Download className="w-4 h-4" />
             Yuklab olish

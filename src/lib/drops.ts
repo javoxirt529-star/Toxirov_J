@@ -6,6 +6,7 @@ import {
   type DemoDropHistoryItem,
   type DemoDropInventoryItem
 } from './demoStore';
+import { applySalePrice } from './saleConfig';
 
 export type DropRarity = 'D' | 'C' | 'B' | 'A' | 'S' | 'SS';
 export type DropRewardType =
@@ -413,12 +414,12 @@ export async function openDrop(
       let cost = 0;
       if (payWith === 'coins') {
         if (!cfg.cost_coins || cfg.cost_coins <= 0) throw new Error('Bu sanduqni tangaga ochib bo‘lmaydi');
-        cost = cfg.cost_coins;
+        cost = applySalePrice(cfg.cost_coins, 'drops');
         if ((s.coinsBalance ?? 0) < cost) throw new Error('Tanga yetarli emas');
         s.coinsBalance = (s.coinsBalance ?? 0) - cost;
       } else {
         if (!cfg.cost_yadro || cfg.cost_yadro <= 0) throw new Error('Bu sanduqni YADROga ochib bo‘lmaydi');
-        cost = cfg.cost_yadro;
+        cost = applySalePrice(cfg.cost_yadro, 'drops');
         if (s.balance < cost) throw new Error('YADRO yetarli emas');
         pushDemoLedger(s, -cost, 'drop_open', cfg.id);
       }

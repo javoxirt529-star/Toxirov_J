@@ -7,13 +7,15 @@ import {
   Share2,
   Shield,
   Sparkles,
+  Star,
+  Swords,
   Trash2,
   Volume2,
   VolumeX,
   Vibrate
 } from 'lucide-react';
 import type { Profile } from '../App';
-import { getLevelInfo, getRank } from '../levels';
+import { getLevelInfo } from '../levels';
 import { fetchLedger, REASON_LABELS, type LedgerEntry, type Wallet } from '../lib/wallet';
 import { getReferralInfo, type ReferralInfo } from '../lib/referral';
 import { deleteOwnAccount } from '../lib/account';
@@ -34,12 +36,23 @@ import { telegramShareUrl } from '../lib/telegram';
 import { supabase, configured } from '../lib/supabase';
 import { mutateDemo } from '../lib/demoStore';
 import { AvatarCircle } from '../components/AvatarCircle';
+import { RankBadge } from '../components/RankBadge';
+import { StreakFrameShowcase } from '../components/StreakFrameBadge';
+import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { AvatarPickerModal } from '../components/AvatarPickerModal';
 import { AchievementCard } from '../components/AchievementCard';
 import { CurrencyIcon } from '../components/CurrencyIcon';
+import { getCoachVoiceEnabled, playCoachCue, setCoachVoiceEnabled } from '../lib/coachAudio';
 import { useToast } from '../components/Toast';
 import { useT } from '../i18n';
 import type { Lang } from '../i18n/translations';
+import { getTotalBossStars, getWeeklyShieldAvailable, loadYaradorStore } from '../lib/yaradorBoss';
+import { BOSSES } from '../levels';
+import {
+  CENTRAL_ASIA_COUNTRIES,
+  formatPlayerLocation,
+  getCitiesForCountry
+} from '../lib/centralAsia';
 
 interface Props {
   profile: Profile;
@@ -55,15 +68,20 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
   const { t, lang, setLang } = useT();
   const toast = useToast();
   const info = getLevelInfo(profile.xp);
-  const rank = getRank(info.level);
   const activeAvatar = getAvatarById(profile.avatar_id);
+  const totalStars = getTotalBossStars(profile.id);
+  const yaradorStore = loadYaradorStore(profile.id);
+  const shieldReady = getWeeklyShieldAvailable(profile.id);
 
   const [fullName, setFullName] = useState(profile.full_name);
   const [username, setUsername] = useState(profile.username);
+  const [country, setCountry] = useState(profile.country ?? '');
+  const [city, setCity] = useState(profile.city ?? '');
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(getSoundEnabled());
+  const [coachOn, setCoachOn] = useState(getCoachVoiceEnabled());
   const [vibOn, setVibOn] = useState(getVibrationEnabled());
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [ref, setRef] = useState<ReferralInfo>({ code: null, count: 0, can_apply: false });
@@ -74,7 +92,9 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
   useEffect(() => {
     setFullName(profile.full_name);
     setUsername(profile.username);
-  }, [profile.full_name, profile.username]);
+    setCountry(profile.country ?? '');
+    setCity(profile.city ?? '');
+  }, [profile.full_name, profile.username, profile.country, profile.city]);
 
   useEffect(() => {
     fetchLedger(profile.id, 15).then(setLedger).catch(() => {});
@@ -131,13 +151,27 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
         mutateDemo((s) => {
           s.profile.full_name = cleanName;
           s.profile.username = cleanUser;
+          s.profile.country = country || null;
+          s.profile.city = city || null;
         });
       } else {
         const { error } = await supabase
           .from('profiles')
-          .update({ full_name: cleanName, username: cleanUser })
+          .update({
+            full_name: cleanName,
+            username: cleanUser,
+            country: country || null,
+            city: city || null
+          })
           .eq('id', profile.id);
-        if (error) throw new Error(error.message);
+        if (error && !/column|schema/i.test(error.message)) throw new Error(error.message);
+        if (error) {
+          const { error: fallbackErr } = await supabase
+            .from('profiles')
+            .update({ full_name: cleanName, username: cleanUser })
+            .eq('id', profile.id);
+          if (fallbackErr) throw new Error(fallbackErr.message);
+        }
       }
       await refresh();
       toast(t('profile.saved'), 'success');
@@ -158,6 +192,12 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
     const next = !vibOn;
     setVibOn(next);
     setVibrationEnabled(next);
+  }
+
+  function toggleCoach() {
+    const next = !coachOn;
+    setCoachOn(next);
+    setCoachVoiceEnabled(next);
   }
 
   function copyReferral() {
@@ -187,7 +227,7 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
 
   function renderAvatarGrid(list: AvatarDef[]) {
     return (
-      <div className="grid grid-cols-4 gap-x-3 gap-y-4">
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-2.5 sm:gap-x-3 gap-y-4">
         {list.map((av) => {
           const unlocked = isAvatarUnlocked(av, info.level, false);
           const selected = activeAvatar.id === av.id;
@@ -208,7 +248,7 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
                 className="max-w-[74px] transition-transform duration-150 group-hover:scale-105"
               />
               <span
-                className={`text-xs font-semibold truncate max-w-full ${
+                className={`text-xs font-semibold text-center leading-tight break-words max-w-full ${
                   selected ? 'text-[#FDE047]' : unlocked ? 'text-[#E5E7EB]' : 'text-[#9398A6]'
                 }`}
               >
@@ -230,77 +270,141 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
 
   return (
     <div className="space-y-6">
-      {/* Hero Profile Header with Avatar */}
-      <div className="rounded-2xl sm:rounded-3xl bg-[#0F1322] border border-white/[0.09] p-4 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
-        <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            aria-label={t('avatar.change')}
-            className="shrink-0 group relative cursor-pointer focus:outline-none"
-          >
-            <AvatarCircle
-              avatar={activeAvatar}
-              size="xl"
-              selected
-              className="transition-transform group-hover:scale-105"
-            />
-          </button>
+      {/* Hero Profile Header with Avatar + Prominent Shareable Rank Showcase */}
+      <div className="rounded-2xl sm:rounded-3xl bg-[#0F1322] border border-white/[0.09] p-4 sm:p-7 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
+          <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              aria-label={t('avatar.change')}
+              className="shrink-0 group relative cursor-pointer focus:outline-none"
+            >
+              <AvatarCircle
+                avatar={activeAvatar}
+                size="xl"
+                selected
+                streakDays={Math.max(profile.streak, profile.best_streak)}
+                className="transition-transform group-hover:scale-105"
+              />
+            </button>
 
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none truncate">
-              {profile.full_name}
-            </h1>
-            <p className="text-[11px] sm:text-sm text-[#9398A6] font-mono truncate">
-              @{profile.username} · {rank.tier} · LVL {info.level}
-              {userEmail ? ` · ${userEmail}` : ''}
-            </p>
-            <div className="pt-1 max-w-xs">
-              <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden">
-                <div
-                  className="h-full bg-[#FF5C1A] rounded-full transition-all duration-300"
-                  style={{ width: `${info.progress}%` }}
-                />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none break-words">
+                {profile.full_name}
+              </h1>
+              <p className="text-[11px] sm:text-sm text-[#9398A6] font-mono leading-snug break-words">
+                @{profile.username}
+                {formatPlayerLocation(profile.country, profile.city, lang) ? (
+                  <span className="block sm:inline"> · {formatPlayerLocation(profile.country, profile.city, lang)}</span>
+                ) : null}
+                {userEmail ? <span className="block sm:inline"> · {userEmail}</span> : null}
+              </p>
+              <div className="pt-1 max-w-xs">
+                <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden">
+                  <div
+                    className="h-full bg-[#FF5C1A] rounded-full transition-all duration-300"
+                    style={{ width: `${info.progress}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[10px] font-mono text-[#9398A6] mt-1 tabular-nums">
+                  <span>
+                    {info.current.toLocaleString()} / {info.needed.toLocaleString()} XP
+                  </span>
+                  <span className="text-[#FF8047] font-bold">{Math.round(info.progress)}%</span>
+                </div>
               </div>
-              <div className="flex justify-between text-[10px] font-mono text-[#9398A6] mt-1 tabular-nums">
-                <span>
-                  {info.current.toLocaleString()} / {info.needed.toLocaleString()} XP
-                </span>
-                <span className="text-[#FF8047] font-bold">{Math.round(info.progress)}%</span>
-              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#EAB308] hover:bg-[#FACC15] text-[#09090B] text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" />
+              {t('avatar.change')}
+            </button>
+            {isAdmin && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                <Shield className="w-4 h-4" />
+                {t('nav.admin')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/12 text-xs font-semibold text-[#C4C8D4] hover:text-[#F5F2EB] hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              {t('profile.logout')}
+            </button>
+          </div>
+        </div>
+
+        {/* High-prestige Rank Showcase Card (Instagram / YouTube hook) */}
+        <RankBadge level={info.level} variant="showcase" />
+      </div>
+
+      {/* Compact Stage 5 Combat Progress Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-4 flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#EAB308]/15 border border-[#EAB308]/35 flex items-center justify-center shrink-0">
+            <Star className="w-5 h-5 text-[#FDE047] fill-[#FDE047]" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-mono text-[#9398A6] truncate">{t('profile.bossStars')}</div>
+            <div className="font-display text-2xl font-extrabold text-[#F5F2EB] tabular-nums leading-tight">
+              {totalStars} / {BOSSES.length * 3}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#EAB308] hover:bg-[#FACC15] text-[#09090B] text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+        <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-4 flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#FF5C1A]/15 border border-[#FF5C1A]/35 flex items-center justify-center shrink-0">
+            <Swords className="w-5 h-5 text-[#FF8047]" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-mono text-[#9398A6] truncate">{t('profile.raidWeekly')}</div>
+            <div className="font-display text-2xl font-extrabold text-[#F5F2EB] tabular-nums leading-tight">
+              {yaradorStore.raid.playerWeeklyDamage.toLocaleString()} HP
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-4 flex items-center gap-3.5 min-w-0">
+          <div
+            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+              shieldReady
+                ? 'bg-[#22C55E]/15 border-[#22C55E]/35 text-[#4ADE80]'
+                : 'bg-white/[0.05] border-white/10 text-[#9398A6]'
+            }`}
           >
-            <Sparkles className="w-4 h-4" />
-            {t('avatar.change')}
-          </button>
-          {isAdmin && onOpenAdmin && (
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF5C1A] hover:bg-[#FF7036] text-[#09090B] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+            <Shield className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-mono text-[#9398A6] truncate">{t('profile.shieldLabel')}</div>
+            <div
+              className={`font-display text-2xl font-extrabold tabular-nums leading-tight ${
+                shieldReady ? 'text-[#4ADE80]' : 'text-[#9398A6]'
+              }`}
             >
-              <Shield className="w-4 h-4" />
-              {t('nav.admin')}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/12 text-xs font-semibold text-[#C4C8D4] hover:text-[#F5F2EB] hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            {t('profile.logout')}
-          </button>
+              {shieldReady ? '1 / 1' : '0 / 1'}
+            </div>
+          </div>
         </div>
       </div>
+
+      {/* #10 90-Day Activity Heatmap & Personal Records */}
+      <ActivityHeatmap userId={profile.id} bestStreak={Math.max(profile.streak, profile.best_streak)} />
+
+      {/* #5 100-Day Iron Body Streak Frames */}
+      <StreakFrameShowcase bestStreak={Math.max(profile.streak, profile.best_streak)} />
 
       <div className="grid lg:grid-cols-12 gap-6">
         {/* Left column — Avatar Grid (matches reference!) + Personal Info */}
@@ -358,6 +462,42 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
                   className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0E12] border border-white/[0.1] focus:border-[#FF5C1A] outline-none text-sm font-mono text-[#F5F2EB]"
                 />
               </label>
+              <label className="space-y-1.5 block">
+                <span className="text-xs font-mono text-[#9398A6]">{t('location.country')}</span>
+                <select
+                  value={country}
+                  onChange={(e) => {
+                    const nextCountry = e.target.value;
+                    setCountry(nextCountry);
+                    const nextCities = getCitiesForCountry(nextCountry);
+                    setCity(nextCities[0] ?? '');
+                  }}
+                  className="w-full min-h-[42px] px-3.5 py-2.5 rounded-lg bg-[#0D0E12] border border-white/[0.1] focus:border-[#FF5C1A] outline-none text-sm text-[#F5F2EB]"
+                >
+                  <option value="">{t('location.selectCountry')}</option>
+                  {CENTRAL_ASIA_COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.names[lang]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5 block">
+                <span className="text-xs font-mono text-[#9398A6]">{t('location.city')}</span>
+                <select
+                  value={city}
+                  disabled={!country}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="w-full min-h-[42px] px-3.5 py-2.5 rounded-lg bg-[#0D0E12] border border-white/[0.1] focus:border-[#FF5C1A] outline-none text-sm text-[#F5F2EB] disabled:opacity-50"
+                >
+                  <option value="">{t('location.selectCity')}</option>
+                  {getCitiesForCountry(country).map((ct) => (
+                    <option key={ct} value={ct}>
+                      {ct}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <button
               type="submit"
@@ -411,6 +551,31 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
               >
                 {vibOn ? t('common.on') : t('common.off')}
               </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 py-2 border-b border-white/[0.06]">
+              <div className="flex items-center gap-3 text-sm text-[#F5F2EB] min-w-0">
+                <Sparkles className={`w-4 h-4 shrink-0 ${coachOn ? 'text-[#EAB308]' : 'text-[#6E7382]'}`} />
+                <span className="truncate">{t('viral.coachVoiceLabel')}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => playCoachCue('victory', { force: true })}
+                  className="px-2.5 py-1 rounded-md border border-[#EAB308]/40 bg-[#EAB308]/10 text-[#FDE047] font-mono text-[11px] font-bold cursor-pointer hover:bg-[#EAB308]/20 transition-colors"
+                >
+                  ▶
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleCoach}
+                  className={`px-3 py-1 rounded-md font-mono text-xs font-bold transition-colors cursor-pointer ${
+                    coachOn ? 'bg-[#22C55E]/15 text-[#4ADE80]' : 'bg-white/[0.06] text-[#9398A6]'
+                  }`}
+                >
+                  {coachOn ? t('common.on') : t('common.off')}
+                </button>
+              </div>
             </div>
 
             <div className="pt-1 space-y-2">
@@ -563,7 +728,7 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
           onClick={() => setDeleteOpen(false)}
         >
           <div
-            className="w-full max-w-sm bg-[#111318] border border-white/12 rounded-2xl p-6 space-y-4"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[#111318] border border-white/12 rounded-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
@@ -583,7 +748,7 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
               <button
                 type="button"
                 onClick={() => setDeleteOpen(false)}
-                className="flex-1 py-2.5 rounded-lg border border-white/12 text-xs font-semibold text-[#C4C8D4] cursor-pointer"
+                className="flex-1 min-h-[44px] py-2.5 rounded-lg border border-white/12 text-xs font-semibold text-[#C4C8D4] cursor-pointer"
               >
                 {t('common.cancel')}
               </button>
@@ -591,7 +756,7 @@ export function Profile({ profile, wallet, userEmail, isAdmin, onOpenAdmin, refr
                 type="button"
                 disabled={deleting}
                 onClick={handleDelete}
-                className="flex-1 py-2.5 rounded-lg bg-[#EF4444] text-white text-xs font-bold uppercase cursor-pointer"
+                className="flex-1 min-h-[44px] py-2.5 rounded-lg bg-[#EF4444] text-white text-xs font-bold uppercase cursor-pointer"
               >
                 {deleting ? '...' : t('common.delete')}
               </button>

@@ -29,22 +29,5 @@
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
     "shortcutName": "Pushup Legends"
-  },
-  "mac": {
-    "icon": "public/pwa-512x512.png",
-    "category": "public.app-category.healthcare-fitness",
-    "target": [
-      {
-        "target": "dmg",
-        "arch": ["arm64", "x64"]
-      }
-    ],
-    "artifactName": "PushupLegends-macOS-${arch}.dmg",
-    "extendInfo": {
-      "NSCameraUsageDescription": "Pushup Legends uses your camera locally with AI to count push-up repetitions."
-    }
-  },
-  "dmg": {
-    "title": "Pushup Legends"
   }
 }

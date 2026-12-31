@@ -2,6 +2,7 @@ import { BOSSES, WELCOME_BONUS_YADRO, getLevelInfo, getDailyRewardForDay, getBat
 import type { ShopItem } from './shop';
 import { applyBucketDelta, type YadroBucket } from './economy';
 import type { DropConfig, DropRarity, DropRewardType } from './drops';
+import { tryConsumeWeeklyShield } from './yaradorBoss';
 
 export interface DemoDropHistoryItem {
   id: number;
@@ -64,6 +65,9 @@ export interface DemoProfile {
   last_bonus_date: string | null;
   bonus_streak: number;
   avatar_id?: string;
+  country?: string | null;
+  city?: string | null;
+  is_test?: boolean;
 }
 
 export interface DemoLedgerEntry {
@@ -132,19 +136,22 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Deterministic non-email public handle so email addresses never leak to leaderboards. */
 function deriveUsername(email: string): string {
-  const local = email.split('@')[0] || 'jangchi';
-  return local.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 16) || 'jangchi';
+  let hash = 2166136261;
+  const clean = normalizeEmail(email) || 'jangchi';
+  for (let i = 0; i < clean.length; i++) {
+    hash ^= clean.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const code = (hash >>> 0).toString(36).slice(0, 6).padEnd(4, '0');
+  return `jangchi_${code}`;
 }
 
-function deriveDisplayName(email: string, provided?: string): string {
+function deriveDisplayName(_email: string, provided?: string): string {
   const clean = provided?.trim();
-  if (clean && clean.length >= 2) return clean;
-  const local = email.split('@')[0] || 'Jangchi';
-  return local
-    .replace(/[._-]+/g, ' ')
-    .replace(/\b\w/g, (ch) => ch.toUpperCase())
-    .slice(0, 32);
+  if (clean && clean.length >= 2 && !clean.includes('@')) return clean.slice(0, 32);
+  return 'Jangchi';
 }
 
 function loadGlobalCustomSkins(): ShopItem[] {
@@ -348,7 +355,8 @@ export function createInitialDemoState(): DemoState {
  */
 export function signInDemoWithEmail(
   email: string,
-  fullName?: string
+  fullName?: string,
+  location?: { country?: string | null; city?: string | null }
 ): { state: DemoState; isNewUser: boolean; bonusAwarded: number } {
   const cleanEmail = normalizeEmail(email);
   const accounts = loadAccounts();
@@ -367,6 +375,8 @@ export function signInDemoWithEmail(
         ...existing.profile,
         email: cleanEmail,
         full_name: fullName?.trim() ? fullName.trim() : existing.profile.full_name,
+        country: location?.country !== undefined ? location.country : existing.profile.country ?? null,
+        city: location?.city !== undefined ? location.city : existing.profile.city ?? null,
         is_admin: isOwnerEmail(cleanEmail)
       },
       bp: { ...createFreshAccountState(cleanEmail).bp, ...(existing.bp ?? {}) },
@@ -380,6 +390,8 @@ export function signInDemoWithEmail(
     }
   } else {
     state = createFreshAccountState(cleanEmail, fullName);
+    if (location?.country) state.profile.country = location.country;
+    if (location?.city) state.profile.city = location.city;
     isNewUser = true;
     bonusAwarded = WELCOME_BONUS_YADRO;
   }
@@ -531,20 +543,21 @@ export function awardDemoBpXp(s: DemoState, amount: number) {
 
 export function syncDemoAchievements(s: DemoState) {
   const lvl = getLevelInfo(s.profile.xp).level;
-  const set = new Set(s.achievements);
-  if (s.profile.pushups >= 1) set.add('first_rep');
-  if (s.profile.completed.length >= 1) set.add('first_boss');
-  if (s.profile.pushups >= 100) set.add('pushups_100');
-  if (s.profile.pushups >= 500) set.add('pushups_500');
-  if (s.profile.pushups >= 1000) set.add('pushups_1000');
-  if (lvl >= 10) set.add('level_10');
-  if (lvl >= 25) set.add('level_25');
-  if (lvl >= 50) set.add('level_50');
-  if (s.profile.best_streak >= 7) set.add('streak_7');
-  s.achievements = Array.from(set);
+  const bestStreak = Math.max(s.profile.best_streak || 0, s.profile.streak || 0);
+  const next: string[] = [];
+  if (s.profile.pushups >= 1) next.push('first_rep');
+  if (s.profile.completed.length >= 1) next.push('first_boss');
+  if (s.profile.pushups >= 100) next.push('pushups_100');
+  if (s.profile.pushups >= 500) next.push('pushups_500');
+  if (s.profile.pushups >= 1000) next.push('pushups_1000');
+  if (lvl >= 10) next.push('level_10');
+  if (lvl >= 25) next.push('level_25');
+  if (lvl >= 50) next.push('level_50');
+  if (bestStreak >= 7) next.push('streak_7');
+  s.achievements = next;
 }
 
-export function demoRecordRep(bossId: number) {
+export function demoRecordRep(bossId: number, damage: number = 1, targetHp?: number) {
   let result = {
     session_reps: 0,
     boss_defeated: false,
@@ -557,16 +570,39 @@ export function demoRecordRep(bossId: number) {
     offline: false
   };
 
+  const dmg = Math.max(1, Math.round(damage));
+
   mutateDemo((s) => {
     const oldLevel = getLevelInfo(s.profile.xp).level;
     const boss = BOSSES.find((b) => b.id === bossId);
     const prevReps = s.bossSessionReps[bossId] ?? 0;
-    const nextReps = prevReps + 1;
+    const nextReps = prevReps + dmg;
     s.bossSessionReps[bossId] = nextReps;
     s.profile.pushups += 1;
     s.profile.xp += 5;
+    const today = todayIso();
+    const prevDate = s.profile.last_active_date;
+    if (prevDate !== today) {
+      if (prevDate) {
+        const diffDays = Math.round(
+          (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${prevDate}T00:00:00Z`)) / 86400000
+        );
+        if (diffDays === 1) {
+          s.profile.streak = (s.profile.streak || 0) + 1;
+        } else if (diffDays === 2 && tryConsumeWeeklyShield(s.profile.id)) {
+          // Weekly streak shield protected the 1 missed day
+          s.profile.streak = (s.profile.streak || 0) + 1;
+        } else if (diffDays > 1) {
+          s.profile.streak = 1;
+        }
+      } else {
+        s.profile.streak = Math.max(1, s.profile.streak || 1);
+      }
+      s.profile.best_streak = Math.max(s.profile.best_streak || 0, s.profile.streak || 0);
+    }
+
     s.profile.last_rep_at = new Date().toISOString();
-    s.profile.last_active_date = todayIso();
+    s.profile.last_active_date = today;
     s.todayReps += 1;
     s.weeklyReps += 1;
     awardDemoBpXp(s, 12);
@@ -574,8 +610,9 @@ export function demoRecordRep(bossId: number) {
     let defeated = false;
     let bossXp = 0;
     let currency = 0;
+    const effectiveGoal = targetHp && targetHp > 0 ? targetHp : boss?.hp ?? Infinity;
 
-    if (boss && nextReps >= boss.hp) {
+    if (boss && nextReps >= effectiveGoal) {
       defeated = true;
       bossXp = boss.xp;
       s.bossSessionReps[bossId] = 0;
@@ -609,6 +646,14 @@ export function demoRecordRep(bossId: number) {
   });
 
   return result;
+}
+
+export function awardDemoDefeatXp(amount: number) {
+  if (amount <= 0) return;
+  mutateDemo((s) => {
+    s.profile.xp += Math.round(amount);
+    syncDemoAchievements(s);
+  });
 }
 
 export function resetDemoBossSession(bossId: number) {

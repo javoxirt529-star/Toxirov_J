@@ -9,7 +9,6 @@ const bossVoidImg = new URL('../assets/images/boss_void_emperor_1797837703469.jp
 const bossStormImg = new URL('../assets/images/boss_storm_reaper_1797837681241.jpg', import.meta.url).href;
 const bossFrostImg = new URL('../assets/images/boss_frost_monarch_1797837681838.jpg', import.meta.url).href;
 const bossWarlordImg = new URL('../assets/images/boss_blood_warlord_1797837679662.jpg', import.meta.url).href;
-const bossShadowImg = new URL('../assets/images/boss_shadow_tier_1797834632204.jpg', import.meta.url).href;
 const bossTitanImg = new URL('../assets/images/boss_ultimate_titan_1797834633256.jpg', import.meta.url).href;
 
 export interface AvatarDef {
@@ -81,7 +80,7 @@ export const AVATARS: AvatarDef[] = [
   { id: 'reaper', name: 'Reaper', tier: 'pro', unlockLevel: 35, accent: '#38BDF8', src: bossStormImg },
   { id: 'valkyrie', name: 'Frost King', tier: 'pro', unlockLevel: 45, accent: '#7DD3FC', src: bossFrostImg },
   { id: 'overlord', name: 'Warlord', tier: 'pro', unlockLevel: 55, accent: '#EF4444', src: bossWarlordImg },
-  { id: 'phantom', name: 'Shadow', tier: 'pro', unlockLevel: 70, accent: '#A78BFA', src: bossShadowImg },
+  { id: 'phantom', name: 'Shadow', tier: 'pro', unlockLevel: 70, accent: '#A78BFA', src: avatarToxinImg, filter: 'hue-rotate(-38deg) saturate(1.12) brightness(0.88) contrast(1.2)' },
   { id: 'titan', name: 'Titan', tier: 'pro', unlockLevel: 85, accent: '#EAB308', src: bossTitanImg }
 ];
 

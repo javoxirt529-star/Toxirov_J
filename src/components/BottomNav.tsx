@@ -12,6 +12,7 @@ import {
   Trophy,
   User,
   Shield,
+  Flag,
   X
 } from 'lucide-react';
 import type { Page } from '../App';
@@ -31,6 +32,7 @@ const MAIN_TABS: { id: Page; key: string; Icon: typeof Home }[] = [
 ];
 
 const MORE_ITEMS: { id: Page; key: string; Icon: typeof Home }[] = [
+  { id: 'clans', key: 'nav.clans', Icon: Flag },
   { id: 'ranking', key: 'nav.ranking', Icon: BarChart3 },
   { id: 'battlepass', key: 'nav.battlepass', Icon: Award },
   { id: 'dailyrewards', key: 'nav.dailyrewards', Icon: Gift },
@@ -53,10 +55,10 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
   return (
     <>
       <nav
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D0E12]/95 border-t border-white/[0.08] pb-[var(--safe-bottom)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D0E12]/95 border-t border-white/[0.08] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)] backdrop-blur-sm"
         aria-label="Mobil navigatsiya"
       >
-        <div className="grid grid-cols-5 h-[60px]">
+        <div className="grid grid-cols-5 h-[62px]">
           {MAIN_TABS.map(({ id, key, Icon }) => {
             const active = page === id;
             return (
@@ -89,7 +91,7 @@ export function BottomNav({ page, onNavigate, isAdmin }: Props) {
       {open && (
         <div className="lg:hidden fixed inset-0 z-50 bg-black/75 flex items-end" onClick={() => setOpen(false)}>
           <div
-            className="w-full bg-[#111318] border-t border-white/10 rounded-t-2xl p-4 sm:p-5 pb-[calc(1.25rem+var(--safe-bottom))]"
+            className="w-full max-h-[85dvh] overflow-y-auto bg-[#111318] border-t border-white/10 rounded-t-2xl p-4 sm:p-5 pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))] pb-[calc(1.25rem+var(--safe-bottom))]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3.5">

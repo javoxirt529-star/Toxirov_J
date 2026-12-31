@@ -13,6 +13,7 @@ import {
   type ShopProduct
 } from '../lib/payments';
 import { generateIdempotencyKey } from '../lib/drops';
+import { getEffectiveDiscountPercent } from '../lib/saleConfig';
 
 interface Props {
   product: ShopProduct;
@@ -28,7 +29,8 @@ export function RealMoneyCheckoutModal({ product, onClose }: Props) {
 
   const selectedProvider = CHECKOUT_PROVIDERS.find((p) => p.id === provider) ?? CHECKOUT_PROVIDERS[0];
   const baseMinor = getProductBaseMinor(product, currency);
-  const finalMinor = computeDiscountedMinor(baseMinor, product.discount_percent);
+  const effectivePct = getEffectiveDiscountPercent(product.discount_percent, 'products');
+  const finalMinor = computeDiscountedMinor(baseMinor, effectivePct);
 
   function handleSelectProvider(id: Exclude<PaymentProvider, 'manual_verified'>) {
     setProvider(id);
@@ -114,8 +116,7 @@ export function RealMoneyCheckoutModal({ product, onClose }: Props) {
               <div className="rounded-xl bg-[#EAB308]/10 border border-[#EAB308]/30 p-4 text-xs text-[#FDE047] leading-relaxed flex gap-2.5">
                 <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
-                  Sinov (Sandbox) rejimi: real Payme / Click / Uzum / Stripe merchant kalitlari hali ulanmagan.
-                  Shuning uchun kartadan pul yechilmadi va mahsulot faqat server webhook tasdiqlaganidan keyin beriladi.
+                  To‘lovlar tez orada ishga tushadi: hozircha kartangizdan pul yechilmaydi va buyum faqat to‘lov tasdiqlangandan keyin beriladi.
                 </span>
               </div>
 
@@ -230,7 +231,7 @@ export function RealMoneyCheckoutModal({ product, onClose }: Props) {
               >
                 {submitting
                   ? 'Buyurtma yaratilmoqda...'
-                  : `${selectedProvider.name} orqali buyurtma yaratish (Sandbox)`}
+                  : `${selectedProvider.name} orqali davom etish`}
               </button>
             </>
           )}

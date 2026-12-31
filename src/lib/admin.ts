@@ -53,14 +53,41 @@ export async function adminDashboard(): Promise<DashboardStats> {
   return data as DashboardStats;
 }
 
+const DEMO_DELETED_USERS_KEY = 'pl_demo_deleted_users_v1';
+
+function loadDeletedDemoUserIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DEMO_DELETED_USERS_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw) as string[];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDeletedDemoUserIds(ids: Set<string>): void {
+  try {
+    localStorage.setItem(DEMO_DELETED_USERS_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function adminListUsers(q: string, page: number): Promise<{ users: AdminUser[]; total: number }> {
   if (!configured) {
     const s = loadDemoState();
-    const list: AdminUser[] = [
-      { id: s.profile.id, username: s.profile.username, full_name: s.profile.full_name, xp: s.profile.xp, pushups: s.profile.pushups, banned: s.profile.banned, is_admin: s.profile.is_admin, anomaly_flags: 0 },
+    const deleted = loadDeletedDemoUserIds();
+    const extraUsers: AdminUser[] = [
       { id: 'demo-2', username: 'bekzod_fit', full_name: 'Bekzod Alimov', xp: 4820, pushups: 690, banned: false, is_admin: false, anomaly_flags: 0 },
       { id: 'demo-3', username: 'temur_apex', full_name: 'Temur Qodirov', xp: 3410, pushups: 480, banned: false, is_admin: false, anomaly_flags: 0 }
-    ].filter((u) => !q.trim() || u.username.includes(q.toLowerCase()) || u.full_name.toLowerCase().includes(q.toLowerCase()));
+    ];
+    const list: AdminUser[] = [
+      { id: s.profile.id, username: s.profile.username, full_name: s.profile.full_name, xp: s.profile.xp, pushups: s.profile.pushups, banned: s.profile.banned, is_admin: s.profile.is_admin, anomaly_flags: 0 },
+      ...extraUsers
+    ]
+      .filter((u) => !deleted.has(u.id))
+      .filter((u) => !q.trim() || u.username.includes(q.toLowerCase()) || u.full_name.toLowerCase().includes(q.toLowerCase()));
     return { users: list, total: list.length + page * 0 };
   }
   const { data, error } = await supabase.rpc('admin_list_users', { p_q: q, p_page: page });
@@ -108,8 +135,34 @@ export async function adminBan(id: string, banned: boolean): Promise<void> {
 }
 
 export async function adminDeleteUser(id: string): Promise<void> {
-  if (!configured) return;
-  const { error } = await supabase.rpc('admin_delete_user', { p_id: id });
+  if (!configured) {
+    const s = loadDemoState();
+    if (s.profile.id === id) {
+      throw new Error('O‘z akkauntingizni o‘chirib bo‘lmaydi');
+    }
+    const deleted = loadDeletedDemoUserIds();
+    deleted.add(id);
+    saveDeletedDemoUserIds(deleted);
+    // Also clean from saved demo accounts map if present
+    try {
+      const raw = localStorage.getItem('pl_demo_accounts_v1');
+      if (raw) {
+        const accounts = JSON.parse(raw) as Record<string, { profile?: { id?: string; email?: string | null } }>;
+        let changed = false;
+        for (const [email, acct] of Object.entries(accounts)) {
+          if (acct?.profile?.id === id && email.toLowerCase() !== 'javoxirt524@gmail.com') {
+            delete accounts[email];
+            changed = true;
+          }
+        }
+        if (changed) localStorage.setItem('pl_demo_accounts_v1', JSON.stringify(accounts));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return;
+  }
+  const { error } = await supabase.rpc('admin_delete_user', { p_target_user_id: id });
   if (error) throw new Error(error.message);
 }
 

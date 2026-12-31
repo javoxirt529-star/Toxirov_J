@@ -137,6 +137,7 @@ export function DailyRewards({ refresh }: Props) {
             <div className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none tabular-nums">
               {streakDay} <span className="text-lg sm:text-2xl text-[#6E7382]">{t('dailyRewards.days')}</span>
             </div>
+            <p className="text-[11px] text-[#9398A6] mt-1 leading-snug">{t('dailyRewards.streakHint')}</p>
           </div>
         </div>
 
@@ -206,7 +207,7 @@ export function DailyRewards({ refresh }: Props) {
                   <CurrencyIcon size={16} />
                   {info.amount.toLocaleString()}
                 </div>
-                <div className="text-[11px] text-[#9398A6] mt-1 truncate">{info.milestoneName}</div>
+                <div className="text-[11px] text-[#9398A6] mt-1 leading-snug break-words">{info.milestoneName}</div>
               </div>
             );
           })}
@@ -222,7 +223,7 @@ export function DailyRewards({ refresh }: Props) {
           </h2>
         </div>
 
-        <div className="grid grid-cols-4 sm:grid-cols-7 gap-2.5">
+        <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 sm:gap-2.5">
           {days.map((d) => {
             const r = getDailyRewardForDay(d);
             const claimed = d <= streakDay && (!canClaim || d < targetDay);
@@ -231,7 +232,7 @@ export function DailyRewards({ refresh }: Props) {
             return (
               <div
                 key={d}
-                className={`rounded-xl border p-3.5 flex flex-col items-center justify-between min-h-[104px] text-center ${
+                className={`rounded-xl border p-2.5 sm:p-3.5 flex flex-col items-center justify-between min-h-[96px] sm:min-h-[104px] text-center min-w-0 ${
                   isToday
                     ? 'bg-[#1B1510] border-[#FF5C1A]'
                     : claimed
@@ -241,14 +242,14 @@ export function DailyRewards({ refresh }: Props) {
                     : 'bg-[#111318] border-white/[0.07]'
                 }`}
               >
-                <div className="font-mono text-xs text-[#9398A6] tabular-nums">{d}-kun</div>
-                <div className="inline-flex items-center gap-1 font-mono text-sm font-bold text-[#F5F2EB] tabular-nums my-1">
-                  <CurrencyIcon size={14} />+{r.amount}
+                <div className="font-mono text-[10px] sm:text-xs text-[#9398A6] tabular-nums whitespace-nowrap">{d}-kun</div>
+                <div className="inline-flex items-center gap-0.5 sm:gap-1 font-mono text-xs sm:text-sm font-bold text-[#F5F2EB] tabular-nums my-1 whitespace-nowrap">
+                  <CurrencyIcon size={13} />+{r.amount}
                 </div>
-                <div className="text-[11px] font-mono leading-none">
+                <div className="text-[10px] sm:text-[11px] font-mono leading-tight break-words w-full">
                   {claimed ? (
-                    <span className="inline-flex items-center gap-1 text-[#4ADE80]">
-                      <Check className="w-3 h-3" /> Olindi
+                    <span className="inline-flex items-center justify-center gap-0.5 text-[#4ADE80]">
+                      <Check className="w-3 h-3 shrink-0" /> Olindi
                     </span>
                   ) : isToday ? (
                     <span className="text-[#FF8047] font-bold">Bugun</span>

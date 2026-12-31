@@ -90,6 +90,39 @@ export function getRank(level: number): Rank {
   return { title: chosen.title, tier: chosen.tier, accent: chosen.accent };
 }
 
+export interface RankProgress {
+  current: Rank;
+  next: Rank | null;
+  tierIndex: number;
+  totalTiers: number;
+  minLevel: number;
+  nextMinLevel: number | null;
+  levelsToNext: number;
+  progressPct: number;
+}
+
+export function getRankProgress(level: number): RankProgress {
+  const safeLevel = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
+  let idx = 0;
+  for (let i = 0; i < RANKS.length; i++) {
+    if (safeLevel >= RANKS[i].minLevel) idx = i;
+  }
+  const cur = RANKS[idx];
+  const nxt = idx + 1 < RANKS.length ? RANKS[idx + 1] : null;
+  const span = nxt ? Math.max(1, nxt.minLevel - cur.minLevel) : 1;
+  const progressPct = nxt ? Math.max(0, Math.min(100, ((safeLevel - cur.minLevel) / span) * 100)) : 100;
+  return {
+    current: { title: cur.title, tier: cur.tier, accent: cur.accent },
+    next: nxt ? { title: nxt.title, tier: nxt.tier, accent: nxt.accent } : null,
+    tierIndex: idx + 1,
+    totalTiers: RANKS.length,
+    minLevel: cur.minLevel,
+    nextMinLevel: nxt ? nxt.minLevel : null,
+    levelsToNext: nxt ? Math.max(0, nxt.minLevel - safeLevel) : 0,
+    progressPct
+  };
+}
+
 export type Difficulty = 'Oson' | "O'rta" | 'Qiyin' | 'Ekstremal' | 'Afsona';
 
 export type BossArtKey =
@@ -288,18 +321,18 @@ export interface Boss {
   mapY: number; // percentage 0..100
 }
 
-// 10 winding map positions per realm so the path feels like a real campaign journey
+// 10 well-spaced winding map positions per realm (safe from title stamp & zero overlap even at 360px width)
 const MAP_COORDS: [number, number][] = [
-  [10, 74],
-  [21, 56],
-  [33, 72],
-  [44, 48],
-  [53, 66],
-  [64, 40],
-  [73, 60],
-  [80, 32],
-  [89, 50],
-  [90, 22]
+  [11, 78],
+  [20, 44],
+  [30, 76],
+  [41, 36],
+  [50, 68],
+  [60, 32],
+  [69, 76],
+  [79, 44],
+  [89, 74],
+  [88, 28]
 ];
 
 export const BOSSES: Boss[] = [
@@ -400,7 +433,7 @@ export const BOSSES: Boss[] = [
     id: 22, realmId: 2, stage: 6, name: 'ZULMAT QO‘RIQCHISI', title: 'Qora Soya',
     hp: 62, xp: 980, unlockLevel: 13, difficulty: 'Qiyin',
     lore: 'Aurora ostida yashiringan sirli qotil.',
-    timeLimit: 65, reward: 13, artKey: 'shadow', mapX: MAP_COORDS[5][0], mapY: MAP_COORDS[5][1]
+    timeLimit: 65, reward: 13, artKey: 'frost', mapX: MAP_COORDS[5][0], mapY: MAP_COORDS[5][1]
   },
   {
     id: 23, realmId: 2, stage: 7, name: 'MOMAQALDIROQ ONI', title: 'Samoviy Jallod',
@@ -438,7 +471,7 @@ export const BOSSES: Boss[] = [
     id: 26, realmId: 3, stage: 2, name: 'ZULMAT SHAHZODASI', title: 'Tungi Merosxo‘r',
     hp: 84, xp: 2000, unlockLevel: 18, difficulty: 'Ekstremal',
     lore: 'Soya ichidan chiqib komboni sindirishga urinadi.',
-    timeLimit: 60, reward: 16, artKey: 'shadow', mapX: MAP_COORDS[1][0], mapY: MAP_COORDS[1][1]
+    timeLimit: 60, reward: 16, artKey: 'bone', mapX: MAP_COORDS[1][0], mapY: MAP_COORDS[1][1]
   },
   {
     id: 9, realmId: 3, stage: 3, name: 'ECLIPSE SHIR', title: 'Quyosh Yutuvchi',
@@ -494,7 +527,7 @@ export const BOSSES: Boss[] = [
     id: 31, realmId: 4, stage: 1, name: 'QUM QOTILI', title: 'Bo‘ron Soyasi',
     hp: 130, xp: 6500, unlockLevel: 26, difficulty: 'Ekstremal',
     lore: 'Qizil qum bo‘ronidan to‘satdan zarba beruvchi jangchi.',
-    timeLimit: 60, reward: 24, artKey: 'shadow', mapX: MAP_COORDS[0][0], mapY: MAP_COORDS[0][1]
+    timeLimit: 60, reward: 24, artKey: 'warlord', mapX: MAP_COORDS[0][0], mapY: MAP_COORDS[0][1]
   },
   {
     id: 32, realmId: 4, stage: 2, name: 'MIS GLADIATORI', title: 'Cho‘l Qamoqxonachisi',
@@ -562,7 +595,7 @@ export const BOSSES: Boss[] = [
     id: 42, realmId: 5, stage: 2, name: 'NEBULA SOYASI', title: 'Tuman Qotili',
     hp: 210, xp: 19000, unlockLevel: 37, difficulty: 'Afsona',
     lore: 'Koinot changlari orasidan ko‘rinmay hujum qiladi.',
-    timeLimit: 58, reward: 36, artKey: 'shadow', mapX: MAP_COORDS[1][0], mapY: MAP_COORDS[1][1]
+    timeLimit: 58, reward: 36, artKey: 'void', mapX: MAP_COORDS[1][0], mapY: MAP_COORDS[1][1]
   },
   {
     id: 43, realmId: 5, stage: 3, name: 'GALAKTIKA LICH', title: 'Vaqt Ustasi',
@@ -618,7 +651,7 @@ export const BOSSES: Boss[] = [
     id: 51, realmId: 6, stage: 1, name: 'ZULMAT SOQCHISI', title: 'Qora Zindon Qo‘riqchisi',
     hp: 310, xp: 52000, unlockLevel: 46, difficulty: 'Ekstremal',
     lore: 'Binafsha tuman ichidan chiqqan birinchi zindon posboni.',
-    timeLimit: 66, reward: 42, artKey: 'shadow', mapX: MAP_COORDS[0][0], mapY: MAP_COORDS[0][1]
+    timeLimit: 66, reward: 42, artKey: 'bone', mapX: MAP_COORDS[0][0], mapY: MAP_COORDS[0][1]
   },
   {
     id: 52, realmId: 6, stage: 2, name: 'SOYA SARKARDASI', title: 'Suyak Legioneri',
@@ -686,7 +719,7 @@ export const BOSSES: Boss[] = [
     id: 62, realmId: 7, stage: 2, name: 'QUYOSH SOYASI', title: 'Nurli Qotil',
     hp: 442, xp: 88000, unlockLevel: 60, difficulty: 'Afsona',
     lore: 'Quyosh nuri ostida ko‘zdan g‘oyib bo‘ladi.',
-    timeLimit: 67, reward: 52, artKey: 'shadow', mapX: MAP_COORDS[1][0], mapY: MAP_COORDS[1][1]
+    timeLimit: 67, reward: 52, artKey: 'dragon', mapX: MAP_COORDS[1][0], mapY: MAP_COORDS[1][1]
   },
   {
     id: 63, realmId: 7, stage: 3, name: 'BRONZA ARSLON', title: 'Saroy Yirtqichi',
@@ -742,7 +775,7 @@ export const BOSSES: Boss[] = [
     id: 71, realmId: 8, stage: 1, name: 'ZUMRAD SOYASI', title: 'Yashil Ovchi',
     hp: 565, xp: 138000, unlockLevel: 71, difficulty: 'Afsona',
     lore: 'Daraxtlar soyasidan chaqmoqdek chiqib keladi.',
-    timeLimit: 70, reward: 58, artKey: 'shadow', mapX: MAP_COORDS[0][0], mapY: MAP_COORDS[0][1]
+    timeLimit: 70, reward: 58, artKey: 'beast', mapX: MAP_COORDS[0][0], mapY: MAP_COORDS[0][1]
   },
   {
     id: 72, realmId: 8, stage: 2, name: 'O‘RMON BO‘RISI', title: 'Yashil Yirtqich',
@@ -804,7 +837,7 @@ export const BOSSES: Boss[] = [
     id: 81, realmId: 9, stage: 1, name: 'LAVA SOYASI', title: 'Chuqur Qorovul',
     hp: 725, xp: 225000, unlockLevel: 83, difficulty: 'Afsona',
     lore: 'Qaynoq magma ustida kutib turgan birinchi jangchi.',
-    timeLimit: 72, reward: 68, artKey: 'shadow', mapX: MAP_COORDS[0][0], mapY: MAP_COORDS[0][1]
+    timeLimit: 72, reward: 68, artKey: 'golem', mapX: MAP_COORDS[0][0], mapY: MAP_COORDS[0][1]
   },
   {
     id: 82, realmId: 9, stage: 2, name: 'KUL RITSARI', title: 'Olovli Suyak',
@@ -872,7 +905,7 @@ export const BOSSES: Boss[] = [
     id: 92, realmId: 10, stage: 2, name: 'KVAZAR SOYASI', title: 'Yorug‘lik Qotili',
     hp: 930, xp: 370000, unlockLevel: 93, difficulty: 'Afsona',
     lore: 'Yulduzlar portlashidan tug‘ilgan chaqqon soya.',
-    timeLimit: 75, reward: 85, artKey: 'shadow', mapX: MAP_COORDS[1][0], mapY: MAP_COORDS[1][1]
+    timeLimit: 75, reward: 85, artKey: 'storm', mapX: MAP_COORDS[1][0], mapY: MAP_COORDS[1][1]
   },
   {
     id: 93, realmId: 10, stage: 3, name: 'ABADIY RITSAR', title: 'Koinot Suyagi',
@@ -984,8 +1017,10 @@ export function getBossArtworkUrl(artKey: BossArtKey): string {
       return bossVoidImg;
     case 'titan':
       return bossTitanImg;
-    default:
+    case 'shadow':
       return bossShadowImg;
+    default:
+      return bossBoneImg;
   }
 }
 

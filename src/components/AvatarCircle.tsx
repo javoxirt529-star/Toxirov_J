@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Lock } from 'lucide-react';
 import { getAvatarById, type AvatarDef } from '../lib/avatars';
+import { getUnlockedStreakFrame } from '../lib/viralFeatures';
 
 interface Props {
   avatarId?: string | null;
@@ -9,6 +10,7 @@ interface Props {
   selected?: boolean;
   locked?: boolean;
   unlockLevel?: number;
+  streakDays?: number;
   className?: string;
 }
 
@@ -28,23 +30,32 @@ export function AvatarCircle({
   selected = false,
   locked = false,
   unlockLevel,
+  streakDays,
   className = ''
 }: Props) {
   const [broken, setBroken] = useState(false);
   const avatar = avatarProp ?? getAvatarById(avatarId);
+  const streakFrame = !locked && typeof streakDays === 'number' ? getUnlockedStreakFrame(streakDays) : null;
 
   return (
     <div className={`relative shrink-0 ${SIZE_CLASSES[size]} ${className}`}>
       <div
         className={`relative w-full h-full rounded-full overflow-hidden flex items-center justify-center transition-all ${
-          selected
+          streakFrame
+            ? 'ring-[3px] ring-offset-2 ring-offset-[#0D0E12]'
+            : selected
             ? 'ring-[3px] ring-[#EAB308] ring-offset-2 ring-offset-[#0D0E12] shadow-[0_0_20px_rgba(234,179,8,0.45)]'
             : locked
             ? 'ring-1 ring-white/15'
             : 'ring-2 ring-white/12'
         }`}
         style={{
-          background: `radial-gradient(circle at 35% 25%, ${avatar.accent}55, #0B0D14 78%)`
+          background: `radial-gradient(circle at 35% 25%, ${avatar.accent}55, #0B0D14 78%)`,
+          ...(streakFrame
+            ? {
+                boxShadow: `0 0 20px ${streakFrame.glowColor}, 0 0 0 3px ${streakFrame.ringColor}`
+              }
+            : {})
         }}
       >
         {!broken ? (

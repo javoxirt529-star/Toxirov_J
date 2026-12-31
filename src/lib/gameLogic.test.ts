@@ -11,12 +11,41 @@ import {
   getDailyRewardForDay,
   getLevelInfo,
   getRank,
+  getRankProgress,
   isBossUnlocked,
   isRealmUnlocked,
   totalXpForLevel,
   xpToNext
 } from '../levels.ts';
+import {
+  STREAK_FRAMES,
+  buildHeatmap90Days,
+  decodeLinkChallenge,
+  encodeLinkChallenge,
+  getSurvivalWave,
+  getUnlockedStreakFrame,
+  getWeekendBonusBossStatus
+} from './viralFeatures.ts';
 import { FULL_SKIN_CATALOG } from './skinCatalog.ts';
+import {
+  DEFAULT_GLOBAL_SALE,
+  applySalePrice,
+  getEffectiveDiscountPercent,
+  isSaleActive
+} from './saleConfig.ts';
+import {
+  CENTRAL_ASIA_COUNTRIES,
+  formatPlayerLocation,
+  getCitiesForCountry
+} from './centralAsia.ts';
+import {
+  MAX_CLAN_MEMBERS,
+  MIN_CLAN_MEMBERS,
+  canJoinClan,
+  isClanActive,
+  isClanFull,
+  validateClanName
+} from './clans.ts';
 import {
   applyBucketDelta,
   computeBucketSpendPlan,
@@ -61,6 +90,24 @@ import {
   isAvatarUnlocked,
   pickDemoGlobalOpponent
 } from './avatars.ts';
+import {
+  auditUnearnedAchievements,
+  getAchievementSummary
+} from '../achievements.ts';
+import {
+  computeBossStars,
+  computeDefeatXp,
+  computeRestTimerSec,
+  computeRevengeTimeLimit,
+  getRepDamage,
+  getShadowRepsAt,
+  getTotalBossStars,
+  getWeeklyShieldAvailable,
+  isPerfectRepForm,
+  recordBossVictory,
+  tryConsumeWeeklyShield
+} from './yaradorBoss.ts';
+import { GAME_CONFIG } from './gameConfig.ts';
 
 describe('Pushup Legends level math', () => {
   it('computes progressive XP thresholds monotonically', () => {
@@ -91,14 +138,22 @@ describe('Pushup Legends level math', () => {
     assert.equal(MAX_LEVEL, 100);
   });
 
-  it('exposes 10 realms of 10 bosses each with 10 unique artworks per realm', () => {
+  it('exposes 10 realms of 10 bosses each and keeps shadow artwork strictly unique to Boss #1', () => {
     assert.equal(REALMS.length, 10);
     assert.equal(BOSSES.length, 100);
+    const shadowBosses = BOSSES.filter((b) => b.artKey === 'shadow');
+    assert.equal(shadowBosses.length, 1, 'Shadow dark warrior artwork must appear only once');
+    assert.equal(shadowBosses[0]?.id, 1, 'Shadow dark warrior artwork must belong to Boss #1');
     for (const realm of REALMS) {
       const list = getBossesInRealm(realm.id);
       assert.equal(list.length, 10, `Realm ${realm.id} must have 10 bosses`);
       const artKeys = new Set(list.map((b) => b.artKey));
-      assert.equal(artKeys.size, 10, `Realm ${realm.id} must have 10 unique boss portraits`);
+      const expectedUnique = realm.id === 1 ? 10 : 9;
+      assert.equal(
+        artKeys.size,
+        expectedUnique,
+        `Realm ${realm.id} must have ${expectedUnique} unique boss portraits`
+      );
     }
     const first = getBoss(1);
     const second = getBoss(13);
@@ -484,6 +539,43 @@ describe('Pushup Legends AI pushup counter', () => {
     assert.equal(state.upShoulderY, null);
     assert.equal(state.downEnteredAt, null);
   });
+
+  it('rejects bending elbows without real vertical shoulder descent', () => {
+    const state = createPushupState();
+    let t = 1000;
+    for (let i = 0; i < 6; i++) {
+      processPushupFrame(state, makePushupPose(168, 0.42), (t += 60));
+    }
+    assert.equal(state.phase, 'up');
+
+    // Bend elbows deeply to 82 deg while keeping shoulderY fixed at 0.42 (no real push-up descent)
+    for (let i = 0; i < 12; i++) {
+      processPushupFrame(state, makePushupPose(82, 0.42), (t += 60));
+    }
+    assert.equal(state.phase, 'up');
+
+    for (let i = 0; i < 12; i++) {
+      processPushupFrame(state, makePushupPose(170, 0.42), (t += 60));
+    }
+    assert.equal(state.repCount, 0);
+  });
+
+  it('rejects ultra-fast bottom bounces shorter than minDownHoldMs', () => {
+    const state = createPushupState();
+    state.lastRepAt = 0;
+    state.phase = 'down';
+    state.smoothedAngle = 160;
+    state.upShoulderY = 0.42;
+    state.downEnteredAt = 2000;
+    state.upFrames = 1;
+    state.lastSeenAt = 2040;
+
+    // Only 60ms spent in down phase (< 110ms minDownHoldMs)
+    const res = processPushupFrame(state, makePushupPose(170, 0.42), 2000 + DEFAULT_PUSHUP_CONFIG.minDownHoldMs - 50);
+    assert.equal(res.repCounted, false);
+    assert.equal(state.repCount, 0);
+    assert.equal(state.phase, 'up');
+  });
 });
 
 describe('Pushup Legends anime avatars & fair duel tiers', () => {
@@ -519,3 +611,231 @@ describe('Pushup Legends anime avatars & fair duel tiers', () => {
     assert.ok(Math.abs(opp.level - 12) <= 3);
   });
 });
+
+describe('Pushup Legends Stage 2 achievements integrity', () => {
+  it('blocks premature level_10/25/50 unlocks at level 6 and audits 2200 over-awarded XP', () => {
+    const level6Xp = totalXpForLevel(6);
+    const metrics = {
+      xp: level6Xp,
+      pushups: 40,
+      completed: [1],
+      streak: 3,
+      best_streak: 3
+    };
+    const storedWithBug = ['first_rep', 'first_boss', 'level_10', 'level_25', 'level_50'];
+    const summary = getAchievementSummary(metrics, storedWithBug);
+    assert.deepEqual(summary.unlockedIds, ['first_rep', 'first_boss']);
+    assert.equal(summary.unlockedCount, 2);
+    assert.equal(summary.totalCount, 9);
+
+    const audit = auditUnearnedAchievements(metrics, storedWithBug);
+    assert.deepEqual(
+      audit.unearned.map((a) => a.id),
+      ['level_10', 'level_25', 'level_50']
+    );
+    assert.equal(audit.totalOverAwardedXp, 2200);
+  });
+});
+
+describe('Pushup Legends Stage 4 Yarador Boss core loop', () => {
+  it('enforces clean-form crit angle thresholds and 2x damage', () => {
+    assert.equal(isPerfectRepForm(90, 160), true);
+    assert.equal(isPerfectRepForm(82, 172), true);
+    assert.equal(isPerfectRepForm(95, 160), false);
+    assert.equal(isPerfectRepForm(85, 155), false);
+    assert.equal(getRepDamage(true), 2);
+    assert.equal(getRepDamage(false), 1);
+  });
+
+  it('bounds rest timer (60-90s), revenge timer (>=30s), and defeat XP cap (400/day)', () => {
+    assert.equal(computeRestTimerSec(0), 60);
+    assert.equal(computeRestTimerSec(1), 90);
+    assert.ok(computeRestTimerSec(0.5) >= 60 && computeRestTimerSec(0.5) <= 90);
+
+    assert.equal(computeRevengeTimeLimit(120, 5, 100), 30);
+    assert.equal(computeRevengeTimeLimit(120, 50, 100), 60);
+
+    assert.equal(computeDefeatXp(200, 0, 20, 0), 0);
+    assert.equal(computeDefeatXp(200, 10, 20, 0), 50);
+    assert.equal(computeDefeatXp(2000, 20, 20, 350), 50);
+    assert.equal(computeDefeatXp(2000, 20, 20, GAME_CONFIG.defeatXpDailyCap), 0);
+  });
+
+  it('awards 1, 2, or 3 stars and computes shadow pace accurately', () => {
+    assert.equal(computeBossStars(10, 100, 10, 10).stars, 1);
+    assert.equal(computeBossStars(30, 100, 5, 10).stars, 2);
+    assert.equal(computeBossStars(30, 100, 8, 10).stars, 3);
+
+    const timeline = { bossId: 1, elapsedMs: [1000, 2500, 4000, 6000], bestTimeMs: 6000, updatedAt: 1 };
+    assert.equal(getShadowRepsAt(timeline, 500, 10, 60), 0);
+    assert.equal(getShadowRepsAt(timeline, 2500, 10, 60), 2);
+    assert.equal(getShadowRepsAt(timeline, 6000, 10, 60), 4);
+    assert.ok(getShadowRepsAt(null, 27000, 10, 60) >= 5);
+    assert.equal(GAME_CONFIG.raidDailyContributionCap, 250);
+  });
+
+  it('consumes the weekly streak shield once per week and totals boss stars accurately', () => {
+    const map = new Map<string, string>();
+    const prev = (globalThis as { localStorage?: Storage }).localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => map.get(k) ?? null,
+        setItem: (k: string, v: string) => { map.set(k, v); },
+        removeItem: (k: string) => { map.delete(k); },
+        clear: () => { map.clear(); },
+        key: (i: number) => Array.from(map.keys())[i] ?? null,
+        get length() { return map.size; }
+      }
+    });
+    try {
+      const uid = 'test_shield_user';
+      const now = Date.UTC(2026, 11, 28, 12, 0, 0);
+      assert.equal(getWeeklyShieldAvailable(uid, now), true);
+      assert.equal(tryConsumeWeeklyShield(uid, now), true);
+      assert.equal(getWeeklyShieldAvailable(uid, now), false);
+      assert.equal(tryConsumeWeeklyShield(uid, now), false);
+      // Next week resets shield automatically
+      assert.equal(getWeeklyShieldAvailable(uid, now + 8 * 86400000), true);
+
+      recordBossVictory(uid, 1, 3, [1000, 2000], now);
+      recordBossVictory(uid, 2, 2, [1000, 2200], now);
+      recordBossVictory(uid, 1, 1, [1000, 3000], now); // must keep best (3)
+      assert.equal(getTotalBossStars(uid), 5);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prev });
+    }
+  });
+});
+
+describe('Pushup Legends Stage 6 features (sale, Central Asia, clans)', () => {
+  it('computes global sale pricing, scope toggles, expiration, and 90% cap accurately', () => {
+    const now = Date.UTC(2027, 0, 1, 10, 0, 0);
+    const nySale = {
+      ...DEFAULT_GLOBAL_SALE,
+      enabled: true,
+      title: 'Yangi Yil aksiyasi',
+      percent: 50,
+      endsAt: new Date(now + 86400000).toISOString(),
+      applyToSkins: true,
+      applyToDrops: true,
+      applyToProducts: false
+    };
+
+    assert.equal(isSaleActive(nySale, now), true);
+    assert.equal(isSaleActive(nySale, now + 90000000), false);
+    assert.equal(applySalePrice(200, 'skins', nySale, now), 100);
+    assert.equal(applySalePrice(150, 'drops', nySale, now), 75);
+    assert.equal(applySalePrice(500, 'products', nySale, now), 500);
+    assert.equal(getEffectiveDiscountPercent(20, 'skins', nySale, now), 50);
+    assert.equal(getEffectiveDiscountPercent(20, 'products', nySale, now), 20);
+    assert.equal(applySalePrice(1, 'skins', { ...nySale, percent: 90 }, now), 1);
+  });
+
+  it('covers all 6 Central Asian countries with localized names and major cities', () => {
+    const codes = CENTRAL_ASIA_COUNTRIES.map((c) => c.code);
+    assert.deepEqual(codes, ['UZ', 'KZ', 'KG', 'TJ', 'TM', 'AF']);
+    for (const c of CENTRAL_ASIA_COUNTRIES) {
+      assert.ok(c.names.uz && c.names.ru && c.names.en);
+      assert.ok(getCitiesForCountry(c.code).length >= 10);
+    }
+    assert.ok(formatPlayerLocation('UZ', 'Toshkent', 'uz').includes('Toshkent'));
+    assert.ok(formatPlayerLocation('KZ', 'Almati', 'ru').includes('Казахстан'));
+  });
+
+  it('enforces clan member limits (min 2 active, max 10 full) and clan name validation', () => {
+    assert.equal(MIN_CLAN_MEMBERS, 2);
+    assert.equal(MAX_CLAN_MEMBERS, 10);
+    assert.equal(validateClanName('ab').ok, false);
+    assert.equal(validateClanName('Temir Qo‘llar').ok, true);
+
+    const makeMember = (i: number) => ({
+      userId: `u_${i}`,
+      fullName: `Player ${i}`,
+      username: `p${i}`,
+      role: i === 0 ? ('leader' as const) : ('member' as const),
+      xp: 100,
+      totalPushups: 10,
+      level: 1,
+      joinedAt: '2026-12-29T00:00:00Z'
+    });
+
+    assert.equal(isClanActive({ members: [makeMember(0)] }), false);
+    assert.equal(isClanActive({ members: [makeMember(0), makeMember(1)] }), true);
+    assert.equal(isClanFull({ members: Array.from({ length: 9 }, (_, i) => makeMember(i)) }), false);
+    assert.equal(isClanFull({ members: Array.from({ length: 10 }, (_, i) => makeMember(i)) }), true);
+    assert.equal(canJoinClan({ members: Array.from({ length: 10 }, (_, i) => makeMember(i)) }, 'new').reason, 'FULL');
+    assert.equal(canJoinClan({ members: [makeMember(0)] }, 'u_0').reason, 'ALREADY_MEMBER');
+    assert.equal(canJoinClan({ members: [makeMember(0)] }, 'u_9').ok, true);
+  });
+});
+
+describe('Pushup Legends 10 viral features (pure engines)', () => {
+  it('computes accurate RankProgress for home & profile rank showcases', () => {
+    const rp = getRankProgress(22);
+    assert.equal(rp.current.tier, 'V');
+    assert.equal(rp.next?.tier, 'VI');
+    assert.equal(rp.levelsToNext, 3);
+    assert.ok(rp.progressPct > 0 && rp.progressPct < 100);
+
+    const maxRp = getRankProgress(100);
+    assert.equal(maxRp.current.tier, 'S++');
+    assert.equal(maxRp.next, null);
+    assert.equal(maxRp.progressPct, 100);
+  });
+
+  it('unlocks Iron Body streak frames at 7, 14, 30, 60, and 100 days', () => {
+    assert.deepEqual(
+      STREAK_FRAMES.map((f) => f.days),
+      [7, 14, 30, 60, 100]
+    );
+    assert.equal(getUnlockedStreakFrame(6), null);
+    assert.equal(getUnlockedStreakFrame(7)?.id, 'bronze_spark');
+    assert.equal(getUnlockedStreakFrame(35)?.id, 'ember_lord');
+    assert.equal(getUnlockedStreakFrame(100)?.id, 'iron_body_legend');
+  });
+
+  it('round-trips Link Challenge URL tokens safely and rejects tampered inputs', () => {
+    const token = encodeLinkChallenge({
+      creator: 'javoxir',
+      reps: 35,
+      timeSec: 60,
+      createdAt: 1700000000000
+    });
+    const decoded = decodeLinkChallenge(token);
+    assert.ok(decoded);
+    assert.equal(decoded?.creator, 'javoxir');
+    assert.equal(decoded?.reps, 35);
+    assert.equal(decoded?.timeSec, 60);
+    assert.equal(decodeLinkChallenge('invalid%%%payload'), null);
+  });
+
+  it('scales Survival Waves and activates Weekend 2x boss strictly on Fri/Sat 19:00-21:00', () => {
+    const w1 = getSurvivalWave(1);
+    const w5 = getSurvivalWave(5);
+    assert.ok(w5.hp > w1.hp);
+    assert.ok(w5.yadroReward >= w1.yadroReward);
+
+    // Friday 2027-01-01 19:30 local time -> active 2x bonus boss!
+    const friLive = new Date(2027, 0, 1, 19, 30, 0).getTime();
+    assert.equal(getWeekendBonusBossStatus(friLive).active, true);
+    assert.equal(getWeekendBonusBossStatus(friLive).bonusMultiplier, 2);
+
+    // Wednesday 2026-12-30 12:00 local time -> inactive countdown
+    const wedIdle = new Date(2026, 11, 30, 12, 0, 0).getTime();
+    const idleStatus = getWeekendBonusBossStatus(wedIdle);
+    assert.equal(idleStatus.active, false);
+    assert.ok(idleStatus.startsInSec > 0);
+  });
+
+  it('builds a 90-day activity heatmap with intensity tiers 0..4', () => {
+    const now = new Date(2026, 11, 29, 12, 0, 0).getTime();
+    const days = buildHeatmap90Days({ '2026-12-29': 95, '2026-12-28': 25 }, now);
+    assert.equal(days.length, 90);
+    assert.equal(days[89].level, 4);
+    assert.equal(days[88].level, 2);
+    assert.equal(days[0].level, 0);
+  });
+});
+
+

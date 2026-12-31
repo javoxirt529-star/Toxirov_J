@@ -6,6 +6,7 @@ import {
   computeRarityOdds,
   type DropConfig
 } from '../lib/drops';
+import { useT } from '../i18n';
 
 interface Props {
   chest: DropConfig;
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function DropOddsModal({ chest, onClose }: Props) {
+  const { t } = useT();
   const odds = computeRarityOdds(chest.rarity_weights, chest.rewards);
   const sortedRewards = [...chest.rewards]
     .filter((r) => r.active !== false)
@@ -24,32 +26,32 @@ export function DropOddsModal({ chest, onClose }: Props) {
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Drop ehtimolliklari"
+      aria-label={t('odds.title')}
     >
       <div
         className="w-full max-w-xl bg-[#111318] border border-white/12 rounded-2xl overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
-          <div>
-            <h3 className="font-display text-3xl font-bold uppercase text-[#F5F2EB] leading-none">
+        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/[0.08]">
+          <div className="min-w-0">
+            <h3 className="font-display text-2xl sm:text-3xl font-bold uppercase text-[#F5F2EB] leading-none truncate">
               {chest.name}
             </h3>
             <p className="text-xs font-mono text-[#9398A6] mt-1">
-              Ochiq ehtimolliklar jadvali (server tomonidan hisoblangan)
+              {t('odds.subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Yopish"
-            className="p-2 rounded-lg text-[#9398A6] hover:text-[#F5F2EB] hover:bg-white/[0.06]"
+            aria-label={t('common.close')}
+            className="p-2 rounded-lg text-[#9398A6] hover:text-[#F5F2EB] hover:bg-white/[0.06] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+        <div className="p-5 sm:p-6 space-y-5 max-h-[75dvh] overflow-y-auto">
           {/* Rarity Percentage Breakdown */}
           <div className="space-y-2.5">
             {DROP_RARITY_ORDER.map((tier) => {
@@ -81,7 +83,7 @@ export function DropOddsModal({ chest, onClose }: Props) {
           {/* Reward Pool List */}
           <div className="pt-4 border-t border-white/[0.08] space-y-2">
             <div className="text-xs font-mono uppercase tracking-wider text-[#9398A6]">
-              Mumkin bo‘lgan mukofotlar ({sortedRewards.length})
+              {t('odds.possibleRewards')} ({sortedRewards.length})
             </div>
             <div className="divide-y divide-white/[0.05] rounded-xl bg-[#0D0E12] border border-white/[0.07] max-h-60 overflow-y-auto">
               {sortedRewards.map((rw) => {
@@ -94,7 +96,7 @@ export function DropOddsModal({ chest, onClose }: Props) {
                       </div>
                       <div className="text-[11px] font-mono text-[#6E7382]">
                         {REWARD_TYPE_LABELS[rw.reward_type] ?? rw.reward_type}
-                        {rw.is_limited ? ' · Cheklangan kolleksiya' : ''}
+                        {rw.is_limited ? ` · ${t('odds.limitedTag')}` : ''}
                       </div>
                     </div>
                     <span
@@ -113,18 +115,12 @@ export function DropOddsModal({ chest, onClose }: Props) {
           <div className="rounded-xl bg-[#0D0E12] border border-white/[0.08] p-4 space-y-2 text-xs text-[#9398A6] leading-relaxed">
             <div className="flex items-center gap-2 text-[#4ADE80] font-semibold">
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              Kriptografik xavfsiz server RNG
+              {t('odds.fairTitle')}
             </div>
-            <p>
-              Natija faqat server tomonida <span className="font-mono text-[#C4C8D4]">pgcrypto</span> orqali
-              tasodifiy aniqlanadi va brauzerdan o‘zgartirib bo‘lmaydi. Har bir ochilish tarixda saqlanadi.
-            </p>
+            <p>{t('odds.fairBody')}</p>
             <div className="flex items-start gap-2 pt-1 text-[#FDE047]">
               <Info className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>
-                Pullik tasodifiy sanduqlar faqat 18+ (yoki ota-ona roziligi bilan 16+) foydalanuvchilar uchun.
-                Istasangiz “Do‘kon” va “Skinlar” bo‘limidan buyumlarni to‘g‘ridan-to‘g‘ri kafolatlangan narxda xarid qilishingiz mumkin.
-              </span>
+              <span>{t('odds.noticeBody')}</span>
             </div>
           </div>
         </div>

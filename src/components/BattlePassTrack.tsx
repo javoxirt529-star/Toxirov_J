@@ -95,7 +95,7 @@ export function BattlePassTrack({
       <div
         ref={scrollerRef}
         data-testid="bp-horizontal-track"
-        className="flex flex-row overflow-x-auto no-scrollbar sm:pb-4 snap-x snap-mandatory gap-2.5 sm:gap-3 pb-2 pt-2 px-0.5 sm:px-1 scroll-smooth"
+        className="flex flex-row overflow-x-auto touch-pan-x no-scrollbar sm:pb-4 snap-x snap-mandatory gap-2.5 sm:gap-3 pb-2 pt-2 px-0.5 sm:px-1 scroll-smooth"
       >
         {rewards.map((r, idx) => {
           const unlocked = currentLevel >= r.level && (track === 'free' || isPremium);
@@ -114,7 +114,7 @@ export function BattlePassTrack({
           const railActive = currentLevel >= r.level;
 
           return (
-            <div key={`${track}-${r.level}`} className="relative flex flex-col w-[152px] shrink-0 snap-start">
+            <div key={`${track}-${r.level}`} className="relative flex flex-col w-[138px] sm:w-[152px] shrink-0 snap-start">
               {/* Connecting horizontal level rail */}
               <div className="relative h-6 flex items-center mb-2">
                 {idx > 0 && (

@@ -1,6 +1,7 @@
 import { Lock, CheckCircle2, Swords, Crown } from 'lucide-react';
 import type { Boss } from '../levels';
 import { isBossUnlocked, getDifficulty, getBossArtworkUrl, getRealm } from '../levels';
+import { useT } from '../i18n';
 
 interface Props {
   boss: Boss;
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function BossCard({ boss, completed, level, completedIds = [], onClick }: Props) {
+  const { t } = useT();
   const unlocked = isBossUnlocked(boss, level, completedIds);
   const diff = getDifficulty(boss.difficulty);
   const art = getBossArtworkUrl(boss.artKey);
@@ -55,13 +57,13 @@ export function BossCard({ boss, completed, level, completedIds = [], onClick }:
         {boss.isRealmBoss && unlocked && !completed && (
           <div className="absolute top-3 left-3 flex items-center gap-1 px-2 py-1 rounded bg-[#09090B]/85 border border-[#EAB308]/50 text-[#FDE047] text-[10px] font-bold uppercase tracking-wider">
             <Crown className="w-3 h-3" />
-            Xarita Bossi
+            {t('bossCard.realmBoss')}
           </div>
         )}
         {unlocked && completed && (
           <div className="absolute top-3 right-3 flex items-center gap-1 px-2 py-1 rounded bg-[#09090B]/85 text-[#22C55E] text-[11px] font-semibold">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            Yengilgan
+            {t('bossCard.defeated')}
           </div>
         )}
 
@@ -97,10 +99,10 @@ export function BossCard({ boss, completed, level, completedIds = [], onClick }:
           {unlocked ? (
             <span className={`inline-flex items-center gap-1 font-semibold ${completed ? 'text-[#22C55E]' : 'text-[#FF5C1A] group-hover:translate-x-0.5 transition-transform'}`}>
               <Swords className="w-3.5 h-3.5" />
-              {completed ? 'Mashq' : 'Jang'}
+              {completed ? t('bossCard.practice') : t('bossCard.fight')}
             </span>
           ) : (
-            <span className="text-[#6B7080] font-medium">Yopiq</span>
+            <span className="text-[#6B7080] font-medium">{t('bossCard.locked')}</span>
           )}
         </div>
       </div>

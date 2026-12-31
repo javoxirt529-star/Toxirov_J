@@ -49,7 +49,7 @@ export function AvatarPickerModal({
 
   function renderGrid(list: AvatarDef[]) {
     return (
-      <div className="grid grid-cols-4 gap-x-3 gap-y-5">
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-2.5 sm:gap-x-3 gap-y-5">
         {list.map((av) => {
           const unlocked = isAvatarUnlocked(av, level, isVip);
           const isSelected = picked === av.id;
@@ -70,7 +70,7 @@ export function AvatarPickerModal({
               />
               <div className="flex flex-col items-center leading-tight min-w-0 w-full">
                 <span
-                  className={`text-xs font-semibold truncate max-w-full ${
+                  className={`text-xs font-semibold text-center leading-tight break-words max-w-full ${
                     isSelected
                       ? 'text-[#FDE047]'
                       : unlocked
@@ -99,7 +99,7 @@ export function AvatarPickerModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[90vh] flex flex-col rounded-3xl bg-[#0F1322] border border-white/[0.1] shadow-2xl overflow-hidden"
+        className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-3xl bg-[#0F1322] border border-white/[0.1] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

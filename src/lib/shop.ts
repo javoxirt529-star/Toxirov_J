@@ -2,6 +2,7 @@ import { supabase, configured } from './supabase';
 import type { SkinConfig } from './skinRender';
 import { FULL_SKIN_CATALOG, DEFAULT_SKIN_CONFIG } from './skinCatalog';
 import { loadDemoState, mutateDemo, pushDemoLedger } from './demoStore';
+import { applySalePrice } from './saleConfig';
 
 export type { SkinConfig };
 
@@ -97,8 +98,9 @@ export async function purchaseItemChecked(itemId: number): Promise<unknown> {
     if (!item) throw new Error('Skin topilmadi');
     mutateDemo((s) => {
       if (s.ownedItems.includes(itemId)) return;
-      if (s.balance < item.price) throw new Error('YADRO yetarli emas');
-      if (item.price > 0) pushDemoLedger(s, -item.price, 'purchase', `item_${itemId}`);
+      const finalPrice = applySalePrice(item.price, 'skins');
+      if (s.balance < finalPrice) throw new Error('YADRO yetarli emas');
+      if (finalPrice > 0) pushDemoLedger(s, -finalPrice, 'purchase', `item_${itemId}`);
       s.ownedItems.push(itemId);
     });
     return { ok: true };

@@ -10,6 +10,7 @@ import {
   Search,
   Shield,
   Sparkles,
+  Trash2,
   Users,
   X
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import {
   adminAdjustCurrency,
   adminBan,
   adminDashboard,
+  adminDeleteUser,
   adminFetchSkins,
   adminGrantItem,
   adminListUsers,
@@ -45,6 +47,13 @@ import { SkeletonPreview } from '../components/SkeletonPreview';
 import { RARITIES, RARITY_COLORS, type SkinConfig } from '../lib/shop';
 import { useToast } from '../components/Toast';
 import { AdminDropsPanel } from '../components/AdminDropsPanel';
+import { AdminSalePanel } from '../components/AdminSalePanel';
+import { GAME_CONFIG } from '../lib/gameConfig';
+import { auditUnearnedAchievements } from '../achievements';
+import { loadDemoState, isOwnerEmail } from '../lib/demoStore';
+import { supabase, configured } from '../lib/supabase';
+import { getLevelInfo } from '../levels';
+import { useT } from '../i18n';
 
 function createBlankSkin(): AdminSkinItem {
   return {
@@ -81,13 +90,18 @@ function hexToRgba(hex: string, alpha = 0.72): string {
 
 export function Admin() {
   const toast = useToast();
-  const [tab, setTab] = useState<'overview' | 'treasury' | 'payments' | 'drops' | 'users' | 'skins' | 'log'>('overview');
+  const { t } = useT();
+  const [tab, setTab] = useState<'overview' | 'sale' | 'treasury' | 'payments' | 'drops' | 'users' | 'skins' | 'log'>('overview');
+  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [treasury, setTreasury] = useState<TreasurySummary | null>(null);
   const [treasuryError, setTreasuryError] = useState<string | null>(null);
   const [payments, setPayments] = useState<PaymentsSummary | null>(null);
   const [paymentsError, setPaymentsError] = useState<string | null>(null);
   const [takingSnapshot, setTakingSnapshot] = useState(false);
+  const [auditBusy, setAuditBusy] = useState(false);
+  const [auditRows, setAuditRows] = useState<Array<{ username: string; level: number; overAwardedXp: number; ids: string[] }> | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [skins, setSkins] = useState<AdminSkinItem[]>([]);
   const [logs, setLogs] = useState<AdminLogEntry[]>([]);
@@ -105,6 +119,54 @@ export function Admin() {
   const [jsonMode, setJsonMode] = useState(false);
   const [rawJson, setRawJson] = useState('');
   const [savingSkin, setSavingSkin] = useState(false);
+
+  async function handleRunXpAudit() {
+    setAuditBusy(true);
+    try {
+      if (!configured) {
+        const s = loadDemoState();
+        const res = auditUnearnedAchievements(
+          {
+            xp: s.profile.xp,
+            pushups: s.profile.pushups,
+            completed: s.profile.completed,
+            streak: s.profile.streak,
+            best_streak: s.profile.best_streak
+          },
+          s.achievements
+        );
+        if (res.unearned.length > 0) {
+          setAuditRows([
+            {
+              username: s.profile.username,
+              level: getLevelInfo(s.profile.xp).level,
+              overAwardedXp: res.totalOverAwardedXp,
+              ids: res.unearned.map((a) => a.id)
+            }
+          ]);
+        } else {
+          setAuditRows([]);
+        }
+        return;
+      }
+
+      const { data, error } = await supabase.rpc('admin_audit_unearned_achievements');
+      if (error) throw new Error(error.message);
+      const list = ((data as Array<{ username: string; player_level: number; over_awarded_xp: number; unearned_ids: string[] }>) ?? []).map(
+        (r) => ({
+          username: r.username,
+          level: r.player_level,
+          overAwardedXp: r.over_awarded_xp,
+          ids: r.unearned_ids ?? []
+        })
+      );
+      setAuditRows(list);
+    } catch (e) {
+      toast((e as Error).message || 'Audit ishga tushmadi', 'error');
+    } finally {
+      setAuditBusy(false);
+    }
+  }
 
   async function refreshAll() {
     try {
@@ -286,19 +348,20 @@ export function Admin() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase text-[#F5F2EB] leading-none">
             Admin Panel
           </h1>
-          <p className="text-sm text-[#9398A6] mt-2">
+          <p className="text-xs sm:text-sm text-[#9398A6] mt-1.5 sm:mt-2">
             Faqat egasi uchun: foydalanuvchilar, YADRO, skin yaratish va jurnal.
           </p>
         </div>
 
-        <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08]">
+        <div className="inline-flex p-1 rounded-lg bg-[#111318] border border-white/[0.08] w-fit max-w-full overflow-x-auto no-scrollbar">
           {([
             { id: 'overview', label: 'Umumiy' },
+            { id: 'sale', label: 'Chegirma %' },
             { id: 'treasury', label: 'G‘azna' },
             { id: 'payments', label: 'To‘lovlar' },
             { id: 'drops', label: 'Droplar' },
@@ -310,7 +373,7 @@ export function Admin() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[38px] px-3 sm:px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 tab === item.id ? 'bg-[#FF5C1A] text-[#09090B]' : 'text-[#9398A6] hover:text-[#F5F2EB]'
               }`}
             >
@@ -321,29 +384,96 @@ export function Admin() {
       </div>
 
       {tab === 'overview' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
-            <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
-              <Users className="w-4 h-4 text-[#FF5C1A]" /> Jami foydalanuvchi
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+              <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
+                <Users className="w-4 h-4 text-[#FF5C1A]" /> Jami foydalanuvchi
+              </div>
+              <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
+                {(stats?.total_users ?? 0).toLocaleString()}
+              </div>
             </div>
-            <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
-              {(stats?.total_users ?? 0).toLocaleString()}
+            <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+              <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
+                <Activity className="w-4 h-4 text-[#22C55E]" /> Bugun faol
+              </div>
+              <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
+                {(stats?.active_today ?? 0).toLocaleString()}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
+              <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
+                <Shield className="w-4 h-4 text-[#EAB308]" /> Jami skinlar
+              </div>
+              <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
+                {skins.length}
+              </div>
             </div>
           </div>
-          <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
-            <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
-              <Activity className="w-4 h-4 text-[#22C55E]" /> Bugun faol
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            <div className="rounded-2xl bg-[#111318] border border-white/[0.08] p-5 space-y-3">
+              <div className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                Yarador Boss balans parametrlari
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 text-xs font-mono tabular-nums">
+                <div className="p-3 rounded-lg bg-[#0D0E12] border border-white/[0.06]">
+                  <div className="text-[#6E7382]">Yarador oyna</div>
+                  <div className="text-[#F5F2EB] font-bold mt-0.5">{Math.round(GAME_CONFIG.woundedBossWindowMs / 60000)} daqiqa</div>
+                </div>
+                <div className="p-3 rounded-lg bg-[#0D0E12] border border-white/[0.06]">
+                  <div className="text-[#6E7382]">Yutqazish XP limiti</div>
+                  <div className="text-[#FF8047] font-bold mt-0.5">{GAME_CONFIG.defeatXpDailyCap} XP/kun</div>
+                </div>
+                <div className="p-3 rounded-lg bg-[#0D0E12] border border-white/[0.06]">
+                  <div className="text-[#6E7382]">Toza texnika kriti</div>
+                  <div className="text-[#4ADE80] font-bold mt-0.5">
+                    ≤{GAME_CONFIG.perfectElbowDownMaxDeg}° / ≥{GAME_CONFIG.perfectElbowUpMinDeg}° (×{GAME_CONFIG.perfectRepDamage})
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-[#0D0E12] border border-white/[0.06]">
+                  <div className="text-[#6E7382]">Raid kunlik limit</div>
+                  <div className="text-[#38BDF8] font-bold mt-0.5">{GAME_CONFIG.raidDailyContributionCap} / kun</div>
+                </div>
+              </div>
             </div>
-            <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
-              {(stats?.active_today ?? 0).toLocaleString()}
-            </div>
-          </div>
-          <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-5">
-            <div className="flex items-center gap-2 text-xs font-mono text-[#9398A6] uppercase">
-              <Shield className="w-4 h-4 text-[#EAB308]" /> Jami skinlar
-            </div>
-            <div className="font-display text-5xl font-extrabold text-[#F5F2EB] tabular-nums mt-2">
-              {skins.length}
+
+            <div className="rounded-2xl bg-[#111318] border border-white/[0.08] p-5 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
+                  {t('admin.auditBtn')}
+                </div>
+                <p className="text-xs text-[#9398A6]">
+                  Hech qanday foydalanuvchi ma’lumoti o‘chirilmaydi — faqat tekshiruv hisoboti ko‘rsatiladi.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={auditBusy}
+                onClick={handleRunXpAudit}
+                className="min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FF5C1A] hover:bg-[#FF7036] disabled:opacity-60 text-[#09090B] text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+              >
+                {auditBusy ? '...' : t('admin.auditBtn')}
+              </button>
+              {auditRows !== null && (
+                <div className="rounded-xl bg-[#0D0E12] border border-white/[0.07] p-3 text-xs font-mono space-y-1.5">
+                  {auditRows.length === 0 ? (
+                    <div className="text-[#4ADE80]">{t('admin.auditClean')}</div>
+                  ) : (
+                    auditRows.map((row) => (
+                      <div key={row.username} className="flex items-center justify-between gap-2 text-[#FDE047]">
+                        <span className="truncate">
+                          @{row.username} (LVL {row.level}) · {row.ids.join(', ')}
+                        </span>
+                        <span className="shrink-0 font-bold">
+                          {t('admin.auditFound')}: {row.overAwardedXp} XP
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -584,6 +714,8 @@ export function Admin() {
         </div>
       )}
 
+      {tab === 'sale' && <AdminSalePanel />}
+
       {tab === 'drops' && <AdminDropsPanel />}
 
       {tab === 'users' && (
@@ -622,13 +754,24 @@ export function Admin() {
                     <td className="py-3 px-4 font-mono text-sm text-[#FF8047] text-right tabular-nums">{u.xp}</td>
                     <td className="py-3 px-4 font-mono text-sm text-[#F5F2EB] text-right tabular-nums">{u.pushups}</td>
                     <td className="py-3 px-5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(u)}
-                        className="px-3 py-1.5 rounded-lg border border-white/12 text-xs font-semibold text-[#F5F2EB] hover:bg-white/[0.05]"
-                      >
-                        Tahrirlash
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(u)}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg border border-white/12 text-xs font-semibold text-[#F5F2EB] hover:bg-white/[0.05] cursor-pointer"
+                        >
+                          Tahrirlash
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(u)}
+                          aria-label={t('admin.deleteUser')}
+                          title={t('admin.deleteUser')}
+                          className="min-h-[34px] px-2.5 py-1.5 rounded-lg border border-[#EF4444]/35 text-[#FCA5A5] hover:bg-[#EF4444]/15 inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -714,12 +857,12 @@ export function Admin() {
       {/* User Edit Modal */}
       {editing && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setEditing(null)}>
-          <div className="w-full max-w-md bg-[#111318] border border-white/12 rounded-2xl p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#111318] border border-white/12 rounded-2xl p-5 sm:p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h3 className="font-display text-2xl font-bold uppercase text-[#F5F2EB]">
                 @{editing.username}
               </h3>
-              <button type="button" onClick={() => setEditing(null)} className="text-[#9398A6] hover:text-[#F5F2EB]">
+              <button type="button" onClick={() => setEditing(null)} className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#9398A6] hover:text-[#F5F2EB]">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -745,11 +888,11 @@ export function Admin() {
               </label>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={saveEdit}
-                className="flex-1 py-2.5 rounded-lg bg-[#FF5C1A] text-[#09090B] text-xs font-bold uppercase"
+                className="flex-1 min-w-[100px] min-h-[42px] py-2.5 rounded-lg bg-[#FF5C1A] text-[#09090B] text-xs font-bold uppercase cursor-pointer"
               >
                 Saqlash
               </button>
@@ -760,9 +903,16 @@ export function Admin() {
                   setEditing(null);
                   await refreshAll();
                 }}
-                className="px-3.5 py-2.5 rounded-lg border border-[#EF4444]/40 text-[#FCA5A5] text-xs font-semibold inline-flex items-center gap-1"
+                className="min-h-[42px] px-3.5 py-2.5 rounded-lg border border-[#EF4444]/40 text-[#FCA5A5] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Ban className="w-3.5 h-3.5" /> {editing.banned ? 'Unban' : 'Ban'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(editing)}
+                className="min-h-[42px] px-3.5 py-2.5 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/50 text-[#FCA5A5] hover:bg-[#EF4444]/25 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> {t('admin.deleteUser')}
               </button>
               <button
                 type="button"
@@ -771,7 +921,7 @@ export function Admin() {
                   setEditing(null);
                   await refreshAll();
                 }}
-                className="px-3.5 py-2.5 rounded-lg border border-white/12 text-[#C4C8D4] text-xs font-semibold"
+                className="min-h-[42px] px-3.5 py-2.5 rounded-lg border border-white/12 text-[#C4C8D4] text-xs font-semibold cursor-pointer"
               >
                 Reset
               </button>
@@ -825,6 +975,66 @@ export function Admin() {
         </div>
       )}
 
+      {/* Delete User Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4"
+          onClick={() => !deletingUser && setDeleteTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-[#111318] border border-[#EF4444]/45 p-6 space-y-4"
+          >
+            <div className="flex items-center gap-2.5 text-[#F87171]">
+              <Trash2 className="w-5 h-5 shrink-0" />
+              <h3 className="font-display text-2xl font-extrabold uppercase text-[#F5F2EB]">
+                {t('admin.deleteTitle')}
+              </h3>
+            </div>
+            <div className="rounded-xl bg-[#0D0E12] border border-white/[0.08] px-3.5 py-2.5">
+              <div className="text-sm font-bold text-[#F5F2EB]">{deleteTarget.full_name}</div>
+              <div className="font-mono text-xs text-[#9398A6]">@{deleteTarget.username}</div>
+            </div>
+            <p className="text-xs sm:text-sm text-[#9398A6] leading-relaxed">
+              {deleteTarget.is_admin || isOwnerEmail(loadDemoState().profile.email) && deleteTarget.id === loadDemoState().profile.id
+                ? t('admin.deleteSelfBlocked')
+                : t('admin.deleteWarn')}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={deletingUser}
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 min-h-[44px] rounded-xl border border-white/[0.12] text-xs font-semibold text-[#C4C8D4] cursor-pointer"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={deletingUser || deleteTarget.is_admin}
+                onClick={async () => {
+                  setDeletingUser(true);
+                  try {
+                    await adminDeleteUser(deleteTarget.id);
+                    toast(t('admin.deletedToast'), 'success');
+                    if (editing?.id === deleteTarget.id) setEditing(null);
+                    setDeleteTarget(null);
+                    await refreshAll();
+                  } catch (err) {
+                    toast((err as Error).message || t('common.error'), 'error');
+                  } finally {
+                    setDeletingUser(false);
+                  }
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#EF4444] hover:bg-[#DC2626] disabled:opacity-45 text-white text-xs font-extrabold uppercase cursor-pointer"
+              >
+                {deletingUser ? '...' : t('admin.deleteConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Live Skin Creator / Editor Modal */}
       {editorSkin && editorCfg && (
         <div
@@ -832,11 +1042,11 @@ export function Admin() {
           onClick={() => { setEditorSkin(null); setEditorCfg(null); }}
         >
           <div
-            className="w-full max-w-3xl bg-[#111318] border border-white/12 rounded-2xl overflow-hidden my-auto"
+            className="w-full max-w-3xl max-h-[90dvh] overflow-y-auto bg-[#111318] border border-white/12 rounded-2xl my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.07]">
-              <h3 className="font-display text-3xl font-bold uppercase text-[#F5F2EB]">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/[0.07]">
+              <h3 className="font-display text-2xl sm:text-3xl font-bold uppercase text-[#F5F2EB]">
                 {editorSkin.id === 0 ? 'Yangi skin yaratish' : `Skin tahrirlash #${editorSkin.id}`}
               </h3>
               <button
@@ -867,7 +1077,7 @@ export function Admin() {
               </div>
 
               {/* Builder Controls */}
-              <div className="md:col-span-7 p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              <div className="md:col-span-7 p-4 sm:p-6 space-y-4 max-h-[75dvh] overflow-y-auto">
                 <div className="grid sm:grid-cols-2 gap-3">
                   <label className="space-y-1">
                     <span className="text-[11px] font-mono text-[#9398A6]">Skin nomi</span>

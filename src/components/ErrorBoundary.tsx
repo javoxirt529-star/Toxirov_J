@@ -23,7 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#09090B] flex items-center justify-center p-6">
+        <div className="min-h-dvh bg-[#09090B] flex items-center justify-center p-6">
           <div className="max-w-md w-full bg-[#111318] border border-white/10 rounded-xl p-8 text-center">
             <AlertTriangle className="w-10 h-10 text-[#EF4444] mx-auto mb-4" />
             <h2 className="font-display text-3xl font-bold uppercase text-[#F5F2EB] mb-2">Nimadir xato ketdi</h2>

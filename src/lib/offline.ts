@@ -64,9 +64,19 @@ function enqueue(bossId: number, sessionId: string | null) {
   }
 }
 
-export async function recordRep({ bossId, sessionId }: { bossId: number; sessionId: string | null }): Promise<RepResult> {
+export async function recordRep({
+  bossId,
+  sessionId,
+  damage = 1,
+  targetHp
+}: {
+  bossId: number;
+  sessionId: string | null;
+  damage?: number;
+  targetHp?: number;
+}): Promise<RepResult> {
   if (!configured) {
-    return demoRecordRep(bossId);
+    return demoRecordRep(bossId, damage, targetHp);
   }
   if (!isOnline()) {
     enqueue(bossId, sessionId);

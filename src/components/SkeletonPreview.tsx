@@ -62,5 +62,12 @@ export function SkeletonPreview({ config, size = 132, large = false }: Props) {
   }, [size, large]);
 
   const displaySize = large ? 240 : size;
-  return <canvas ref={canvasRef} style={{ width: displaySize, height: displaySize }} aria-label="Skin preview" />;
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{ width: displaySize, height: displaySize }}
+      className="max-w-full h-auto aspect-square"
+      aria-label="Skin preview"
+    />
+  );
 }

@@ -25,8 +25,8 @@ export function Onboarding({ onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-[150] bg-black/80 flex items-center justify-center p-5">
-      <div className="max-w-md w-full bg-[#111318] border border-white/10 rounded-xl p-8 text-center">
+    <div className="fixed inset-0 z-[150] bg-black/80 flex items-center justify-center p-4">
+      <div className="max-w-md w-full max-h-[90dvh] overflow-y-auto bg-[#111318] border border-white/10 rounded-xl p-6 sm:p-8 text-center">
         <div className="w-14 h-14 mx-auto mb-5 rounded-xl bg-[#FF5C1A]/12 border border-[#FF5C1A]/30 flex items-center justify-center text-[#FF5C1A]">
           <Icon className="w-7 h-7" />
         </div>
